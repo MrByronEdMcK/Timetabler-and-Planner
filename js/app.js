@@ -15,6 +15,7 @@ import { Scheduler } from './scheduler.js';
 import { CalendarUI } from './ui/calendarUI.js';
 import { TimetableUI, PeriodConfigUI } from './ui/timetableUI.js';
 import { LessonUI, LessonViewer } from './ui/lessonUI.js';
+import { DocxImportUI } from './ui/docxImportUI.js';
 import { MasterScheduleUI } from './ui/masterScheduleUI.js';
 import { ConflictModal } from './ui/conflictModal.js';
 import { HomeworkUI } from './ui/homeworkUI.js';
@@ -86,7 +87,21 @@ export function updateCurrentDateDisplay() {
 }
 
 export function switchView(targetView) {
+  if (targetView === 'docx-builder') {
+    DocxImportUI.openBuilderView();
+    return;
+  }
   if (!targetView || !['terms', 'timetable', 'lessons', 'master', 'homework'].includes(targetView)) return;
+
+  if (DocxImportUI.isActiveView) {
+    DocxImportUI.isActiveView = false;
+    document.body.classList.remove('docx-builder-mode-active');
+    const appNav = document.querySelector('.app-nav');
+    if (appNav) appNav.style.display = '';
+    const lockBadge = document.querySelector('.current-date-badge');
+    if (lockBadge) lockBadge.style.display = '';
+  }
+
   activeViewId = targetView;
   const navButtons = document.querySelectorAll('.app-nav .nav-btn');
   navButtons.forEach(b => {
@@ -475,7 +490,7 @@ function bindGlobalEvents() {
 
     if (!isEditing && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const anyModalOpen = document.querySelector('.modal-backdrop.active') !== null;
-      if (!anyModalOpen) {
+      if (!anyModalOpen && !DocxImportUI.isActiveView) {
         const viewMap = {
           '1': 'terms',
           '2': 'timetable',
@@ -604,6 +619,7 @@ if (typeof window !== 'undefined') {
   window.PeriodConfigUI = PeriodConfigUI;
   window.LessonUI = LessonUI;
   window.LessonViewer = LessonViewer;
+  window.DocxImportUI = DocxImportUI;
   window.MasterScheduleUI = MasterScheduleUI;
   window.ConflictModal = ConflictModal;
   window.HomeworkUI = HomeworkUI;
@@ -666,6 +682,7 @@ function initApp() {
   CalendarUI.init();
   TimetableUI.init();
   LessonUI.init();
+  DocxImportUI.init();
   MasterScheduleUI.init();
   HomeworkUI.init();
   ConflictModal.bindEvents();
@@ -677,7 +694,9 @@ function initApp() {
   try {
     const urlParams = new URLSearchParams(window.location.search);
     const targetView = urlParams.get('view');
-    if (targetView && ['terms', 'timetable', 'lessons', 'master', 'homework'].includes(targetView)) {
+    if (targetView === 'docx-builder') {
+      DocxImportUI.openBuilderView();
+    } else if (targetView && ['terms', 'timetable', 'lessons', 'master', 'homework'].includes(targetView)) {
       switchView(targetView);
     }
     const targetModal = urlParams.get('modal');
@@ -695,6 +714,8 @@ function initApp() {
         const modal = document.getElementById('modal-help-backdrop');
         if (modal) modal.classList.add('active');
       }
+    } else if (targetModal === 'docximport') {
+      DocxImportUI.openBuilderView();
     } else if (targetModal === 'whiteboard') {
       const hwTerm = urlParams.get('hwterm');
       const hwWeek = urlParams.get('hwweek');

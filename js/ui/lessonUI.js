@@ -4,6 +4,7 @@
 
 import {
   state,
+  normalizeClassworkItem,
   getClassCellStyles,
   showToastNotification,
   showReanalysisSummaryToast,
@@ -1726,13 +1727,7 @@ export const LessonUI = {
       .filter(l => selectedUnitsSet.has((l.unit || 'General Curriculum').trim()))
       .map((l, idx) => {
         const cleanCw = Array.isArray(l.classwork)
-          ? l.classwork
-              .filter(cw => cw && ((cw.work && cw.work.trim()) || (cw.link && cw.link.trim())))
-              .map(cw => ({
-                type: (cw.type || 'Task').trim(),
-                work: (cw.work || '').trim(),
-                link: (cw.link || '').trim()
-              }))
+          ? l.classwork.map(cw => normalizeClassworkItem(cw)).filter(Boolean)
           : [];
 
         const cleanLi = Array.isArray(l.learningIntentions)

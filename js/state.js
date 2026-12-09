@@ -278,6 +278,32 @@ export function sortEventsChronologically(events) {
   return events;
 }
 
+export function normalizeClassworkItem(cw) {
+  if (typeof cw === 'string') {
+    const raw = cw.trim();
+    if (!raw) return null;
+    // If string is a single Markdown hyperlink "[text](url)", extract url into link!
+    const singleMdMatch = raw.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (singleMdMatch) {
+      return { type: 'Task', work: singleMdMatch[1].trim(), link: singleMdMatch[2].trim() };
+    }
+    const anyMdMatch = raw.match(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/);
+    if (anyMdMatch) {
+      return { type: 'Task', work: raw, link: anyMdMatch[2].trim() };
+    }
+    return { type: 'Task', work: raw, link: '' };
+  }
+  if (!cw || typeof cw !== 'object') return null;
+  const w = (cw.work || '').trim();
+  const l = (cw.link || '').trim();
+  if (!w && !l) return null;
+  return {
+    type: (cw.type || 'Task').trim(),
+    work: w,
+    link: l
+  };
+}
+
 export function sanitizeLessonPlans(lessonPlans) {
   let cleaned = false;
   if (!lessonPlans || typeof lessonPlans !== 'object') return false;
@@ -288,13 +314,15 @@ export function sanitizeLessonPlans(lessonPlans) {
         if (!lesson) return;
         if (Array.isArray(lesson.classwork)) {
           const origLen = lesson.classwork.length;
-          lesson.classwork = lesson.classwork.filter(cw => {
-            if (!cw || typeof cw !== 'object') return false;
-            const w = (cw.work || '').trim();
-            const l = (cw.link || '').trim();
-            return Boolean(w || l);
+          let hadStringItem = false;
+          const nextCw = [];
+          lesson.classwork.forEach(cw => {
+            if (typeof cw === 'string') hadStringItem = true;
+            const norm = normalizeClassworkItem(cw);
+            if (norm) nextCw.push(norm);
           });
-          if (lesson.classwork.length !== origLen) cleaned = true;
+          lesson.classwork = nextCw;
+          if (lesson.classwork.length !== origLen || hadStringItem) cleaned = true;
         }
         if (Array.isArray(lesson.learningIntentions)) {
           const origLen = lesson.learningIntentions.length;

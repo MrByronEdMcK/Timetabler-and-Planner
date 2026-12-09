@@ -179,6 +179,23 @@
       `
     },
     {
+      id: 'docx-importer',
+      cat: 'curriculum',
+      title: '📄 Word (.docx) Curriculum Builder & JSON Merger Screen',
+      icon: '📄',
+      keywords: 'docx word document builder import enrich semester lesson plan table learning intentions success criteria hyperlinks merge json sequence',
+      summary: 'Dedicated full-screen builder to convert Word (.docx) curriculum tables into a new lesson JSON or merge selected fields into an exported class JSON.',
+      details: `
+        <p>Click <strong>"📄 .docx Curriculum Builder"</strong> in View 3 (or inside the <em>📥 Import</em> dialog) to open the dedicated, sandboxed Curriculum Builder screen:</p>
+        <ul>
+          <li><strong>Step 1 — Upload Files:</strong> Optionally upload your current exported class sequence <code>.json</code> (to enrich an existing sequence while preserving all Float lessons, Pinned slots, and Test dates), plus one or more Word <code>.docx</code> curriculum documents (e.g. Semester 1 + Semester 2).</li>
+          <li><strong>Step 2 — Pick Content &amp; Match:</strong> Choose exactly which <code>.docx</code> fields to merge or extract (Learning Intentions, Success Criteria, Classwork &amp; Homework Tasks, Teacher Notes), filter optional units/lessons, and review or override lesson matches side-by-side.</li>
+          <li><strong>Step 3 — Review Resulting Sequence:</strong> Inspect and fine-tune every lesson in the resulting sequence before exporting.</li>
+          <li><strong>Step 4 — Export JSON &amp; Import:</strong> Download the <code>timetabler_curriculum_v1</code> <code>.json</code> file and click <strong>"📥 Return &amp; Open JSON Import Modal"</strong> to load it into View 3 whenever you are ready.</li>
+        </ul>
+      `
+    },
+    {
       id: 'lock-threshold',
       cat: 'pacing',
       title: '🔒 Lock Threshold (Protecting Past Taught Lessons)',

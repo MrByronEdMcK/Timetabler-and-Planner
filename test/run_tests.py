@@ -1719,6 +1719,23 @@ def run():
     runner.assert_true('deleteEventById(' in cal_js, 'calendarUI.js implements unified deleteEventById method')
     runner.assert_true('.master-slot-item.blockout' in planner_css and 'body[data-theme="light"] .master-slot-item.blockout' in main_css, 'Light & dark mode CSS styles defined for Master Pacing blockout tiles')
 
+    # -------------------------------------------------------------------------
+    # TEST 40: Dedicated Full-Screen .docx Curriculum Builder & JSON Merger View
+    # -------------------------------------------------------------------------
+    print("\nTest 40: Dedicated Full-Screen .docx Curriculum Builder & JSON Merger View")
+    runner.assert_true(os.path.exists('js/curriculumImport/docxExtractor.js'), 'Pure docxExtractor.js module exists')
+    runner.assert_true(os.path.exists('js/curriculumImport/fieldParser.js'), 'Pure fieldParser.js module exists')
+    runner.assert_true(os.path.exists('js/curriculumImport/tableClassifier.js'), 'Pure tableClassifier.js module exists')
+    runner.assert_true(os.path.exists('js/curriculumImport/sequenceMatcher.js'), 'Pure sequenceMatcher.js module exists')
+    runner.assert_true(os.path.exists('js/ui/docxImportUI.js'), 'DocxImportUI standalone builder module exists')
+    runner.assert_true('id="modal-docx-import-backdrop"' not in idx_html, 'Embedded .docx modal removed from index.html')
+    runner.assert_true('id="view-docx-builder"' in idx_html and 'id="btn-exit-docx-builder"' in idx_html, 'index.html includes separate #view-docx-builder screen and Back to Planner button')
+    runner.assert_true('id="input-docx-base-json"' in idx_html and 'id="input-docx-files"' in idx_html, 'Step 1 includes optional base JSON upload and required .docx upload')
+    runner.assert_true('id="btn-open-docx-importer"' in idx_html and 'id="btn-launch-docx-from-json-modal"' in idx_html, 'Entry buttons exist in View 3 sidebar and JSON Import modal')
+    runner.assert_true('.docx-page-step-btn' in planner_css and '.docx-reconcile-table' in planner_css and '.docx-review-seq-item' in planner_css, 'css/planner.css styles standalone builder stepper, match table, and final sequence review')
+    runner.assert_true("targetView === 'docx-builder'" in app_js and '!DocxImportUI.isActiveView' in app_js, 'js/app.js supports docx-builder view navigation and isolates 1-5 shortcuts while active')
+    runner.assert_true("id: 'docx-importer'" in help_code, 'js/help.js documents the .docx Curriculum Builder & JSON Merger Screen')
+
     print('\n==================================================')
     print(f'Test Results: {runner.passes} PASSED, {runner.fails} FAILED')
     print('==================================================\n')

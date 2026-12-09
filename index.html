@@ -183,6 +183,7 @@
               <button type="button" class="btn btn-secondary btn-xs" id="btn-export-class-curriculum" style="flex:1; font-weight:700;" title="Export this class's curriculum or individual units">📤 Export</button>
               <button type="button" class="btn btn-secondary btn-xs" id="btn-import-class-curriculum" style="flex:1; font-weight:700;" title="Import curriculum or units from a file or another academic year">📥 Import</button>
             </div>
+            <button type="button" class="btn btn-primary btn-xs" id="btn-open-docx-importer" style="margin-top:0.4rem; width:100%; font-weight:700;" title="Open the separate .docx Curriculum Builder screen to convert Word (.docx) lesson plans or merge them into an exported JSON sequence">📄 .docx Curriculum Builder</button>
           </div>
 
           <!-- Main Lesson List -->
@@ -261,6 +262,165 @@
         <!-- Homework Content Grid -->
         <div id="homework-main-content">
           <!-- Rendered dynamically -->
+        </div>
+      </div>
+    </main>
+
+    <!-- SEPARATE FULL-SCREEN VIEW: .docx Curriculum Builder & JSON Merger -->
+    <main id="view-docx-builder" class="view-panel">
+      <div class="card docx-builder-shell">
+        <!-- Builder Top Navigation & Stepper Bar -->
+        <div class="docx-builder-topbar">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:0.85rem; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:0.85rem; flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-exit-docx-builder" style="font-weight:700;">
+                ← Back to Curriculum &amp; Lessons
+              </button>
+              <div>
+                <div style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
+                  <h2 style="font-size:1.15rem; font-weight:800; margin:0; color:var(--text-main);">📄 .docx Curriculum Builder &amp; JSON Merger</h2>
+                  <div id="docx-builder-mode-indicator"></div>
+                </div>
+                <div style="font-size:0.79rem; color:var(--text-muted); margin-top:0.15rem;">
+                  Sandboxed workspace — build or enrich a curriculum <code>.json</code> file safely without altering your live planner until you import it.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4-Step Progress Bar -->
+          <div class="docx-page-stepper" role="tablist" aria-label="Curriculum Builder Steps">
+            <button type="button" class="docx-page-step-btn active" id="docx-page-step-btn-1" data-step="1">
+              <span class="step-num">1</span>
+              <span>Upload Files</span>
+            </button>
+            <span class="docx-stepper-arrow">→</span>
+            <button type="button" class="docx-page-step-btn" id="docx-page-step-btn-2" data-step="2" disabled>
+              <span class="step-num">2</span>
+              <span>Pick Content &amp; Match</span>
+            </button>
+            <span class="docx-stepper-arrow">→</span>
+            <button type="button" class="docx-page-step-btn" id="docx-page-step-btn-3" data-step="3" disabled>
+              <span class="step-num">3</span>
+              <span>Review Sequence</span>
+            </button>
+            <span class="docx-stepper-arrow">→</span>
+            <button type="button" class="docx-page-step-btn" id="docx-page-step-btn-4" data-step="4" disabled>
+              <span class="step-num">4</span>
+              <span>Export JSON</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 1: Upload Optional Base JSON + Required .docx Files -->
+        <div id="docx-page-step-1">
+          <div class="docx-how-it-works-banner">
+            <div style="font-weight:800; font-size:0.86rem; color:var(--primary); margin-bottom:0.25rem;">How this separate builder works:</div>
+            <div style="font-size:0.81rem; color:var(--text-main); line-height:1.55;">
+              <strong>1.</strong> (Optional) Upload your current exported class lesson sequence <code>.json</code> if you want to enrich an existing sequence while keeping all Floats, Pins, and Test Dates intact. &nbsp;•&nbsp;
+              <strong>2.</strong> Upload one or more Word (<code>.docx</code>) curriculum documents. &nbsp;•&nbsp;
+              <strong>3.</strong> Pick which fields &amp; lessons to merge and inspect the full resulting sequence. &nbsp;•&nbsp;
+              <strong>4.</strong> Export the new <code>.json</code> file to import back in <strong>3. Curriculum &amp; Lessons → 📥 Import</strong>.
+            </div>
+          </div>
+
+          <div class="grid-2" style="gap:1rem; align-items:stretch;">
+            <!-- Left Column: Optional Existing Sequence JSON -->
+            <div class="card" style="background:var(--bg-subtle); padding:1rem 1.1rem; display:flex; flex-direction:column; justify-content:space-between; margin:0;">
+              <div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.35rem;">
+                  <span style="font-weight:800; font-size:0.9rem; color:var(--text-main);">1A. Current Lesson Sequence <code>.json</code></span>
+                  <span class="tag" style="font-size:0.68rem; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-muted);">Optional</span>
+                </div>
+                <p style="font-size:0.78rem; color:var(--text-muted); margin:0 0 0.75rem;">
+                  Want to merge Learning Intentions, Success Criteria, and Classwork into an existing sequence? Export your class JSON from <strong>3. Curriculum &amp; Lessons → 📤 Export</strong> first, then drop it here.
+                </p>
+                <div class="docx-dropzone" id="docx-json-dropzone" style="padding:1rem 0.85rem;">
+                  <div style="font-size:1.45rem; margin-bottom:0.2rem;">📦</div>
+                  <div style="font-weight:700; font-size:0.86rem; color:var(--text-main);">Drop existing class <code>.json</code> here (Optional)</div>
+                  <div style="font-size:0.75rem; color:var(--text-muted); margin:0.15rem 0 0.55rem;">Preserves shortened titles, Float lessons, Pinned slots &amp; Test dates</div>
+                  <label class="btn btn-secondary btn-xs" style="cursor:pointer; margin:0; font-weight:700;">
+                    Choose Existing .json File
+                    <input type="file" id="input-docx-base-json" accept=".json,application/json" style="display:none;">
+                  </label>
+                </div>
+              </div>
+              <div id="docx-base-json-status" style="margin-top:0.65rem;">
+                <!-- Rendered dynamically -->
+              </div>
+            </div>
+
+            <!-- Right Column: Required Curriculum .docx Document(s) -->
+            <div class="card" style="background:var(--bg-subtle); padding:1rem 1.1rem; display:flex; flex-direction:column; justify-content:space-between; margin:0;">
+              <div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.35rem;">
+                  <span style="font-weight:800; font-size:0.9rem; color:var(--text-main);">1B. Curriculum Document(s) <code>.docx</code></span>
+                  <span class="tag tag-revision" style="font-size:0.68rem;">Required</span>
+                </div>
+                <p style="font-size:0.78rem; color:var(--text-muted); margin:0 0 0.75rem;">
+                  Upload one or more structured Word lesson plan documents (e.g. Semester 1 + Semester 2). Use ▲/▼ to set their chronological order before parsing.
+                </p>
+                <div class="docx-dropzone" id="docx-dropzone" style="padding:1rem 0.85rem;">
+                  <div style="font-size:1.45rem; margin-bottom:0.2rem;">📄</div>
+                  <div style="font-weight:700; font-size:0.86rem; color:var(--text-main);">Drop one or more <code>.docx</code> curriculum files here</div>
+                  <div style="font-size:0.75rem; color:var(--text-muted); margin:0.15rem 0 0.55rem;">Extracts XML tables, unit dividers, LI &amp; SC, tasks, and embedded hyperlinks</div>
+                  <label class="btn btn-primary btn-xs" style="cursor:pointer; margin:0; font-weight:700;">
+                    + Choose .docx File(s)
+                    <input type="file" id="input-docx-files" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple style="display:none;">
+                  </label>
+                </div>
+              </div>
+              <div id="docx-uploaded-files-list" class="docx-files-list" style="margin-top:0.65rem;">
+                <!-- Rendered dynamically -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Parsing & Extraction Rules -->
+          <div style="margin-top:1rem; background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:var(--radius-md); padding:0.85rem 1.05rem;">
+            <div style="font-weight:800; font-size:0.85rem; color:var(--text-main); margin-bottom:0.55rem;">Document Parsing Options</div>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:0.75rem; align-items:center;">
+              <div style="display:flex; flex-direction:column; gap:0.45rem; font-size:0.81rem;">
+                <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; margin:0;">
+                  <input type="checkbox" id="docx-opt-tidy-classwork" checked>
+                  <span>Auto-classify task categories &amp; tidy textbook prefixes (e.g. <code>1C: Q1-6</code>)</span>
+                </label>
+                <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; margin:0;">
+                  <input type="checkbox" id="docx-opt-markdown-links">
+                  <span>Also inline hyperlinks as Markdown <code>[text](url)</code> inside task descriptions</span>
+                </label>
+              </div>
+              <div>
+                <label class="form-label" style="font-size:0.77rem; margin-bottom:0.2rem;">Strip Repeating Boilerplate Classwork Lines (Text / Regex)</label>
+                <div style="display:flex; align-items:center; gap:0.45rem;">
+                  <input type="checkbox" id="docx-opt-strip-boilerplate" checked title="Enable boilerplate line filter">
+                  <input type="text" id="docx-opt-boilerplate-pattern" class="form-control" value="Complete notes in your notebook" placeholder="Pattern to strip from Lesson Plan" style="font-size:0.81rem; padding:0.32rem 0.6rem;">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.15rem; padding-top:0.95rem; border-top:1px solid var(--border-color); flex-wrap:wrap; gap:0.5rem;">
+            <span style="font-size:0.79rem; color:var(--text-muted);">Nothing in your planner is modified by this builder.</span>
+            <button type="button" class="btn btn-primary" id="btn-docx-step1-parse" style="font-weight:800;">
+              Parse Documents &amp; Choose What to Merge →
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 2: Pick Content & Match -->
+        <div id="docx-page-step-2" style="display:none;">
+          <div id="docx-step2-container"></div>
+        </div>
+
+        <!-- STEP 3: Review Complete Resulting Sequence -->
+        <div id="docx-page-step-3" style="display:none;">
+          <div id="docx-step3-container"></div>
+        </div>
+
+        <!-- STEP 4: Export Final JSON & Return -->
+        <div id="docx-page-step-4" style="display:none;">
+          <div id="docx-step4-container"></div>
         </div>
       </div>
     </main>
@@ -680,6 +840,12 @@
 
       <!-- PANEL 2: IMPORT / TRANSFER -->
       <div id="panel-curriculum-import" style="display:none;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; background:var(--primary-light); border:1px solid var(--border-color); border-radius:var(--radius-md); padding:0.6rem 0.85rem; margin-bottom:0.85rem; flex-wrap:wrap;">
+          <div style="font-size:0.82rem; font-weight:600; color:var(--text-main);">
+            📄 Have Word (<code>.docx</code>) lesson plan docs? Build or enrich a curriculum JSON in the dedicated builder screen.
+          </div>
+          <button type="button" class="btn btn-primary btn-xs" id="btn-launch-docx-from-json-modal" style="font-weight:700;">📄 Open .docx Builder →</button>
+        </div>
         <div class="form-group">
           <label class="form-label">Import Source</label>
           <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">

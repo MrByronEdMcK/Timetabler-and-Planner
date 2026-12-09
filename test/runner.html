@@ -168,6 +168,8 @@
   import { TimetableManager } from '../js/timetableManager.js';
   import { Scheduler } from '../js/scheduler.js';
   import { HomeworkUI } from '../js/ui/homeworkUI.js';
+  import { parseMiddleColumnLessonCell, detectLessonFlags } from '../js/curriculumImport/fieldParser.js';
+  import { matchLessonsToExistingSequence, applyEnrichmentToLessons } from '../js/curriculumImport/sequenceMatcher.js';
   import '../js/timer.js';
   const ClassTimer = window.ClassTimer;
 
@@ -945,6 +947,34 @@
       if (!matchForC3 || matchForC3.title !== 'Physics Only Excursion') throw new Error('Class c3 blockout failed to match Class c3');
 
       return 'Blockouts strictly scope to affected class slots and respect the Lock Threshold.';
+    });
+
+    // 28. .docx Curriculum Field Parser & Non-Destructive Sequence Enricher
+    test('.docx Curriculum Field Parser & Non-Destructive Sequence Enricher', () => {
+      const parsed = parseMiddleColumnLessonCell(
+        'Topic: Venn Diagrams - 13DLearning Intentions:\nTo draw Venn diagrams\nSuccess Criteria:I can shade sets.I can find probabilities.\nLesson Plan::\nWorksheet 4'
+      );
+      if (parsed.title !== 'Venn Diagrams - 13D' || parsed.successCriteria.length !== 2) {
+        throw new Error('Failed to parse glued headers and concatenated SC sentences');
+      }
+      if (detectLessonFlags('Divisibility Tests - 2I').isTestMilestone) {
+        throw new Error('False positive test milestone on "Divisibility Tests - 2I"');
+      }
+      if (!detectLessonFlags('Algebra A TEST').isTestMilestone) {
+        throw new Error('Missed true positive test milestone on "Algebra A TEST"');
+      }
+
+      const existing = [
+        { id: 'e1', title: '13D', unit: 'Probability', isPinned: true, pinnedDate: '2026-08-10', classwork: [] },
+        { id: 'ef', title: 'Float', unit: 'Probability', isFloat: true, classwork: [] }
+      ];
+      const docxList = [{ importId: 'd1', included: true, unit: 'Probability', rawTitle: 'Venn Diagrams - 13D', title: 'Venn Diagrams - 13D', learningIntentions: parsed.learningIntentions, successCriteria: parsed.successCriteria, classwork: parsed.classwork }];
+      const m = matchLessonsToExistingSequence(existing, docxList);
+      const enriched = applyEnrichmentToLessons(existing, m.mappings, docxList);
+      if (!enriched[0].isPinned || enriched[0].pinnedDate !== '2026-08-10' || enriched[0].successCriteria.length !== 2 || !enriched[1].isFloat) {
+        throw new Error('Enrich mode failed to populate fields or preserve pinned/float properties');
+      }
+      return 'Pure .docx field parser and Enrich sequence matcher verified in browser module environment.';
     });
 
     const elapsed = Math.round(performance.now() - startTime);

@@ -706,3 +706,558 @@
     flex-wrap: wrap;
   }
 }
+
+/* ==========================================================================
+   Standalone Full-Screen .docx Curriculum Builder & JSON Merger Styles
+   ========================================================================== */
+.docx-builder-shell {
+  padding: 1.25rem 1.4rem;
+}
+
+.docx-builder-topbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1.1rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.docx-page-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.65rem;
+}
+
+.docx-stepper-arrow {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  user-select: none;
+}
+
+.docx-page-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.docx-page-step-btn .step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.docx-page-step-btn:hover:not(:disabled):not(.active) {
+  border-color: var(--primary);
+  background: var(--bg-surface-hover);
+}
+
+.docx-page-step-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.docx-page-step-btn.active .step-num {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+}
+
+.docx-page-step-btn.completed:not(.active) {
+  background: rgba(16, 185, 129, 0.13);
+  color: var(--success-text, #10b981);
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+.docx-page-step-btn.completed:not(.active) .step-num {
+  background: #10b981;
+  border-color: #10b981;
+  color: #ffffff;
+}
+
+.docx-page-step-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.docx-how-it-works-banner {
+  background: var(--primary-light);
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.docx-unit-lesson-check-card {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.38rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  margin: 0;
+  transition: border-color var(--transition-fast), opacity var(--transition-fast), background var(--transition-fast);
+}
+
+.docx-unit-lesson-check-card:hover {
+  border-color: var(--primary);
+  background: var(--bg-surface-hover);
+}
+
+.docx-unit-lesson-check-card.excluded {
+  opacity: 0.5;
+}
+
+.docx-review-seq-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.48rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.docx-review-seq-item:hover {
+  border-color: var(--primary);
+  background: var(--bg-surface-hover);
+}
+
+.docx-review-seq-item.selected {
+  border-color: var(--primary);
+  border-left: 4px solid var(--primary);
+  background: var(--primary-light);
+  box-shadow: var(--shadow-sm);
+}
+
+.docx-review-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.docx-review-seq-item.selected .docx-review-num {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.docx-wizard-steps {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.docx-step-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.18rem 0.65rem;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+}
+
+.docx-step-pill.active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+.docx-step-pill.completed {
+  background: var(--success-light, rgba(16, 185, 129, 0.16));
+  color: var(--success-text, #10b981);
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+.docx-dropzone {
+  border: 2px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  padding: 1.25rem 1rem;
+  text-align: center;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.docx-dropzone.drag-over,
+.docx-dropzone:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.docx-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.docx-file-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.7rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.docx-file-order-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.docx-mode-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 0.9rem;
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  cursor: pointer;
+  margin: 0;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.docx-mode-card:hover {
+  border-color: var(--primary);
+  background: var(--bg-surface-hover);
+}
+
+.docx-mode-card input[type="radio"] {
+  margin-top: 0.2rem;
+  accent-color: var(--primary);
+}
+
+.docx-diagnostics-bar {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.6rem 0.85rem;
+  margin-bottom: 0.75rem;
+}
+
+.docx-diag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 0.78rem;
+  color: var(--text-main);
+}
+
+.docx-diag-pill.muted {
+  color: var(--text-muted);
+}
+
+.docx-diag-pill.ok {
+  color: var(--success-text, #10b981);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.docx-warnings-drawer {
+  margin-top: 0.6rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-color);
+  max-height: 145px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.docx-warning-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.5rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.docx-tree-workspace {
+  display: grid;
+  grid-template-columns: 310px 1fr;
+  gap: 0.85rem;
+  align-items: stretch;
+  min-height: 390px;
+}
+
+@media (max-width: 820px) {
+  .docx-tree-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.docx-unit-lesson-tree {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  padding: 0.55rem;
+  max-height: 440px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.docx-tree-unit-group {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.docx-tree-unit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.docx-tree-lessons-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.docx-tree-lesson-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--border-color);
+  transition: background var(--transition-fast);
+}
+
+.docx-tree-lesson-row:last-child {
+  border-bottom: none;
+}
+
+.docx-tree-lesson-row.selected {
+  background: var(--primary-light);
+}
+
+.docx-tree-lesson-row.excluded {
+  opacity: 0.52;
+}
+
+.docx-tree-lesson-select-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.79rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.15rem 0;
+}
+
+.docx-tree-lesson-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docx-tree-lesson-badges {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+
+.docx-inline-inspector {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  padding: 0.85rem 1rem;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.docx-insp-cw-row {
+  display: grid;
+  grid-template-columns: 115px 1fr 1fr 30px;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.docx-insp-cw-row .form-control {
+  font-size: 0.79rem !important;
+  padding: 0.28rem 0.45rem !important;
+}
+
+.docx-reconcile-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.85rem;
+}
+
+.docx-unit-overrides-box {
+  margin-top: 0.5rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.65rem 0.85rem;
+}
+
+.docx-reconcile-table-wrap {
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.docx-reconcile-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.docx-reconcile-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font-weight: 800;
+  font-size: 0.76rem;
+  text-align: left;
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.docx-reconcile-table td {
+  padding: 0.48rem 0.65rem;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: middle;
+}
+
+.docx-map-row.is-float-row {
+  background: rgba(245, 158, 11, 0.06);
+}
+
+.docx-conf-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.docx-conf-badge.exact,
+.docx-conf-badge.manual {
+  background: rgba(16, 185, 129, 0.16);
+  color: var(--success-text, #10b981);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.docx-conf-badge.fuzzy {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--warning-text, #d97706);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.docx-conf-badge.unmatched {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+}
+
+.docx-summary-stat-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+  text-align: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.docx-summary-stat-card .num {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.docx-summary-stat-card .lbl {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-top: 0.15rem;
+}
