@@ -192,11 +192,12 @@
               <div class="card-title">
                 <span>Ordered Lesson Sequence</span>
               </div>
-              <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+              <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
                 <button class="btn btn-secondary btn-sm" id="btn-sync-linked-curriculum" title="Sync all curriculum and homework tasks to linked class(es)">🔄 Sync Linked Curriculum</button>
                 <button class="btn btn-warning btn-sm" id="btn-insert-float-lesson" title="Insert a free Float lesson into sequence">🎈 + Insert Float Lesson</button>
                 <button class="btn btn-secondary btn-sm" id="btn-toggle-collapse-all-topics" title="Collapse or Expand all topic groups">Toggle Collapse All</button>
                 <button class="btn btn-primary btn-sm" id="btn-open-lesson-modal">+ Add Lesson Plan</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-delete-whole-curriculum" title="Delete whole curriculum for this class (keeps class &amp; timetable slots)" aria-label="Delete whole curriculum">🗑️</button>
               </div>
             </div>
             <div id="lesson-list-container" class="lesson-list">
@@ -926,6 +927,57 @@
           <button type="button" class="btn btn-secondary modal-close">Cancel</button>
           <button type="button" class="btn btn-primary" id="btn-execute-curriculum-import">📥 Import Selected Units</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Delete Unit or Whole Curriculum Confirmation -->
+  <div id="modal-delete-curriculum-backdrop" class="modal-backdrop">
+    <div class="modal" style="max-width: 530px; width: 95%;">
+      <div class="modal-header">
+        <div class="modal-title" style="display:flex; align-items:center; gap:0.5rem; color:var(--danger, #ef4444);">
+          <span>🗑️</span>
+          <span id="delete-curriculum-modal-title">Delete Curriculum</span>
+        </div>
+        <button class="modal-close">&times;</button>
+      </div>
+
+      <div style="padding: 0.25rem 0;">
+        <div id="delete-curriculum-summary-box" style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:4px solid var(--danger, #ef4444); border-radius:var(--radius-md); padding:0.85rem 1rem; margin-bottom:1rem; font-size:0.85rem; line-height:1.5;">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <div style="font-weight:700; font-size:0.84rem; color:var(--text-main); margin-bottom:0.55rem;">Deletion Options:</div>
+        <div style="display:flex; flex-direction:column; gap:0.6rem; background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:var(--radius-md); padding:0.8rem 0.95rem;">
+          <label style="display:flex; align-items:flex-start; gap:0.55rem; font-size:0.84rem; cursor:pointer; margin:0;">
+            <input type="checkbox" id="chk-del-preserve-locked" style="margin-top:0.2rem;">
+            <div>
+              <div style="font-weight:700; color:var(--text-main);" id="lbl-del-preserve-locked">🔒 Preserve past lessons taught on or before Lock Threshold</div>
+              <div style="font-size:0.76rem; color:var(--text-muted);" id="sub-del-preserve-locked">Protects historical lessons already scheduled on or before the Lock Threshold date.</div>
+            </div>
+          </label>
+
+          <label style="display:flex; align-items:flex-start; gap:0.55rem; font-size:0.84rem; cursor:pointer; margin:0;">
+            <input type="checkbox" id="chk-del-keep-floats" style="margin-top:0.2rem;">
+            <div>
+              <div style="font-weight:700; color:var(--text-main);" id="lbl-del-keep-floats">🎈 Keep Float / buffer lessons</div>
+              <div style="font-size:0.76rem; color:var(--text-muted);">Leaves unstructured Float catch-up lessons in the sequence.</div>
+            </div>
+          </label>
+
+          <label id="wrap-del-linked-classes" style="display:none; align-items:flex-start; gap:0.55rem; font-size:0.84rem; cursor:pointer; margin:0; padding-top:0.5rem; border-top:1px solid var(--border-color);">
+            <input type="checkbox" id="chk-del-apply-linked" style="margin-top:0.2rem;">
+            <div>
+              <div style="font-weight:700; color:var(--primary);" id="lbl-del-apply-linked">🔗 Also apply to linked parallel class(es)</div>
+              <div style="font-size:0.76rem; color:var(--text-muted);">Applies the same deletion rules to linked parallel classes using each class's own schedule dates.</div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1.35rem; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary modal-close">Cancel</button>
+        <button type="button" class="btn btn-danger" id="btn-confirm-delete-curriculum" style="font-weight:700;">🗑️ Delete Lessons</button>
       </div>
     </div>
   </div>

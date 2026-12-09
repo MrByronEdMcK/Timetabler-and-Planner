@@ -175,6 +175,7 @@
         <ul>
           <li><strong>Export Class or Units:</strong> Click <strong>"📤 Export"</strong> under <em>Manage Class Links</em> (or <strong>"📤 Export Unit"</strong> on any unit header) to open the export modal, select which units to include, and choose your takeout options (homework tasks, teaching notes, lesson tags, or pinned dates).</li>
           <li><strong>Import from File or Another Year:</strong> Click <strong>"📥 Import"</strong> under <em>Manage Class Links</em> to upload a Curriculum/Backup JSON file from another device, or select <strong>"Transfer from Academic Year"</strong> to pull units directly from a previous year's class into an existing or brand-new class (with options to append, replace matching units, or replace the entire class curriculum).</li>
+          <li><strong>Delete Unit or Whole Curriculum:</strong> Click the <strong>🗑️</strong> button on any unit header to delete that unit, or click <strong>🗑️</strong> in the <em>Ordered Lesson Sequence</em> header to clear a class's curriculum while keeping the class and its timetable slots intact (with options to preserve past taught lessons before the Lock Threshold, keep Float lessons, or apply across linked parallel classes).</li>
         </ul>
       `
     },

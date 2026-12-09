@@ -379,6 +379,111 @@ console.log('\nTest 12: Master Pacing Blockout Controls, Lock Threshold & Affect
   delete globalThis.document;
 }
 
+// 13. Unit & Whole Curriculum Deletion (Without Deleting Class or Timetable Slots)
+console.log('\nTest 13: Unit & Whole Curriculum Deletion Without Deleting Class');
+{
+  const origClasses = JSON.parse(JSON.stringify(state.data.classes));
+  const origSlots = JSON.parse(JSON.stringify(state.data.timetableSlots));
+  const origPlans = JSON.parse(JSON.stringify(state.data.lessonPlans));
+  const origDate = state.currentDate;
+
+  try {
+    // Set up two linked parallel classes ('c_del_1' and 'c_del_2') assigned to timetable slots
+    state.data.classes.push(
+      { id: 'c_del_1', name: '8MAT1', subject: 'Maths', color: '#3b82f6', details: 'R1', linkedClassIds: ['c_del_2'] },
+      { id: 'c_del_2', name: '8MAT2', subject: 'Maths', color: '#10b981', details: 'R2', linkedClassIds: ['c_del_1'] }
+    );
+    state.data.timetableSlots['1_1_p1'] = 'c_del_1';
+    state.data.timetableSlots['1_2_p1'] = 'c_del_1';
+    state.data.timetableSlots['1_1_p2'] = 'c_del_2';
+    state.data.timetableSlots['1_2_p2'] = 'c_del_2';
+
+    // Set Lock Threshold right after Term 1 Day 1 (so Lesson 1 on first Term 1 Monday/Wed is locked/past, future slots are unlocked!)
+    const allSlotsC1 = Scheduler.getAvailableSlots('c_del_1');
+    const firstTaughtDate = allSlotsC1[0].date; // 1st slot is <= Lock Threshold
+    state.setCurrentDate(firstTaughtDate);
+
+    const sampleSeq = () => [
+      { id: 'u1_l1', title: '1A Intro (Taught Past)', unit: 'Unit 1: Number', content: '', learningIntentions: [], successCriteria: [], classwork: [], mergeWithNextId: 'u1_l2' },
+      { id: 'u1_l2', title: '1B Operations (Future)', unit: 'Unit 1: Number', content: '', learningIntentions: [], successCriteria: [], classwork: [] },
+      { id: 'u1_fl', title: '🎈 Float #1', unit: 'Unit 1: Number', isFloat: true, content: '', learningIntentions: [], successCriteria: [], classwork: [] },
+      { id: 'u2_l1', title: '2A Pronumerals', unit: 'Unit 2: Algebra', content: '', learningIntentions: [], successCriteria: [], classwork: [] },
+      { id: 'u2_fl', title: '🎈 Float #2', unit: 'Unit 2: Algebra', isFloat: true, content: '', learningIntentions: [], successCriteria: [], classwork: [] }
+    ];
+
+    state.data.lessonPlans['c_del_1'] = sampleSeq();
+    state.data.lessonPlans['c_del_2'] = sampleSeq();
+
+    // A. Delete Unit 2 on c_del_1 with keepFloats=true & applyToLinked=false
+    const resUnit2 = LessonUI.deleteCurriculumScope('c_del_1', {
+      scope: 'unit',
+      unitName: 'Unit 2: Algebra',
+      preserveLocked: false,
+      keepFloats: true,
+      applyToLinked: false
+    });
+    assert(
+      resUnit2.primaryDeletedCount === 1 &&
+      state.lessonPlans['c_del_1'].length === 4 &&
+      state.lessonPlans['c_del_1'].some(l => l.id === 'u2_fl') &&
+      !state.lessonPlans['c_del_1'].some(l => l.id === 'u2_l1') &&
+      state.lessonPlans['c_del_2'].length === 5,
+      `Deleting Unit 2 with keepFloats=true removes non-float lessons in Unit 2, keeps Float #2, and leaves linked class untouched when applyToLinked=false`
+    );
+
+    // B. Delete Unit 1 on c_del_1 with preserveLocked=true & keepFloats=false
+    // Notice u1_l1 was merged with u1_l2 on the first slot (<= Lock Threshold), or let's test unmerged u1_l1 first:
+    delete state.data.lessonPlans['c_del_1'][0].mergeWithNextId;
+    delete state.data.lessonPlans['c_del_2'][0].mergeWithNextId;
+    // Also verify stale mergeWithNextId cleanup when partner is deleted:
+    state.data.lessonPlans['c_del_1'][0].mergeWithNextId = 'non_existent_partner';
+
+    const resUnit1Locked = LessonUI.deleteCurriculumScope('c_del_1', {
+      scope: 'unit',
+      unitName: 'Unit 1: Number',
+      preserveLocked: true,
+      keepFloats: false,
+      applyToLinked: true
+    });
+    assert(
+      resUnit1Locked.primaryDeletedCount === 2 &&
+      resUnit1Locked.linkedDeletedTotal === 2 &&
+      state.lessonPlans['c_del_1'].some(l => l.id === 'u1_l1') &&
+      !state.lessonPlans['c_del_1'].some(l => l.id === 'u1_l2' || l.id === 'u1_fl') &&
+      !state.lessonPlans['c_del_1'][0].mergeWithNextId &&
+      state.lessonPlans['c_del_2'].some(l => l.id === 'u1_l1') &&
+      !state.lessonPlans['c_del_2'].some(l => l.id === 'u1_l2'),
+      `preserveLocked=true + applyToLinked=true preserves past taught Lesson 1 across both linked classes, deletes future lessons, and cleans stale mergeWithNextId`
+    );
+
+    // C. Delete Whole Curriculum (scope: 'all', preserveLocked: false, keepFloats: false, applyToLinked: true)
+    const resAll = LessonUI.deleteCurriculumScope('c_del_1', {
+      scope: 'all',
+      preserveLocked: false,
+      keepFloats: false,
+      applyToLinked: true
+    });
+    assert(
+      resAll.primaryDeletedCount === 2 &&
+      state.lessonPlans['c_del_1'].length === 0 &&
+      state.lessonPlans['c_del_2'].length === 0,
+      `Delete Whole Curriculum clears all remaining lessons across class and linked parallel class`
+    );
+    assert(
+      state.classes.some(c => c.id === 'c_del_1') &&
+      state.classes.some(c => c.id === 'c_del_2') &&
+      state.timetableSlots['1_1_p1'] === 'c_del_1' &&
+      state.getLinkedClasses('c_del_1').length === 1,
+      `Class definitions, timetable rotation slots, and class links remain 100% intact after deleting whole curriculum`
+    );
+  } finally {
+    state.data.classes = origClasses;
+    state.data.timetableSlots = origSlots;
+    state.data.lessonPlans = origPlans;
+    state.setCurrentDate(origDate);
+  }
+}
+
 console.log(`\n==========================================`);
 console.log(`Test Results: ${passes} PASSED, ${fails} FAILED`);
 console.log(`==========================================\n`);

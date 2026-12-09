@@ -25,6 +25,7 @@ export const LessonUI = {
   selectedClassId: null,
   collapsedTopics: {},
   importedCurriculumPayload: null,
+  pendingDeleteRequest: null,
 
   init() {
     if (state.classes.length > 0 && !this.selectedClassId) {
@@ -290,12 +291,21 @@ export const LessonUI = {
     const container = document.getElementById('lesson-list-container');
     if (!container) return;
 
+    const delWholeBtn = document.getElementById('btn-delete-whole-curriculum');
     if (!this.selectedClassId || state.classes.length === 0) {
+      if (delWholeBtn) {
+        delWholeBtn.disabled = true;
+        delWholeBtn.style.opacity = '0.45';
+      }
       container.innerHTML = `<div style="text-align:center; padding: 2rem; color: var(--text-dim);">Select or create a class to manage lessons.</div>`;
       return;
     }
 
     const lessons = state.lessonPlans[this.selectedClassId] || [];
+    if (delWholeBtn) {
+      delWholeBtn.disabled = lessons.length === 0;
+      delWholeBtn.style.opacity = lessons.length === 0 ? '0.45' : '1';
+    }
 
     if (lessons.length === 0) {
       container.innerHTML = `<div style="text-align:center; padding: 2rem; color: var(--text-dim);">No lesson plans added for this class yet. Click "Add Lesson Plan" above.</div>`;
@@ -368,6 +378,7 @@ export const LessonUI = {
                   ${copyMenuHtml}
                 </div>
               </div>
+              <button type="button" class="btn btn-danger btn-xs delete-unit-btn" data-unit="${escapeHtml(group.unitName)}" title="Delete unit &quot;${escapeHtml(group.unitName)}&quot;" aria-label="Delete unit ${escapeHtml(group.unitName)}" style="font-size:0.75rem; padding:0.15rem 0.45rem; line-height:1.2;">🗑️</button>
               <div style="font-size:0.75rem; color:var(--text-muted); font-weight:600;">
                 ${isCollapsed ? '▶ Click to Expand' : '▼ Click to Collapse'}
               </div>
@@ -459,6 +470,17 @@ export const LessonUI = {
     });
 
     container.addEventListener('click', (e) => {
+      const deleteUnitBtn = e.target.closest('.delete-unit-btn');
+      if (deleteUnitBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const unitName = deleteUnitBtn.getAttribute('data-unit');
+        if (unitName) {
+          this.openDeleteCurriculumModal('unit', unitName);
+        }
+        return;
+      }
+
       const exportUnitBtn = e.target.closest('.export-unit-btn');
       if (exportUnitBtn) {
         e.preventDefault();
@@ -561,7 +583,7 @@ export const LessonUI = {
     const headers = container.querySelectorAll('.topic-group-header');
     headers.forEach(header => {
       header.addEventListener('click', (e) => {
-        if (e.target.closest('.copy-unit-btn') || e.target.closest('.copy-unit-dropdown') || e.target.closest('.export-unit-btn') || e.target.closest('.unit-move-btn')) return;
+        if (e.target.closest('.copy-unit-btn') || e.target.closest('.copy-unit-dropdown') || e.target.closest('.export-unit-btn') || e.target.closest('.unit-move-btn') || e.target.closest('.delete-unit-btn')) return;
         const key = header.getAttribute('data-topic-key');
         this.collapsedTopics[key] = !this.collapsedTopics[key];
         this.renderLessonList();
@@ -587,6 +609,349 @@ export const LessonUI = {
     });
 
     this.renderLessonList();
+  },
+
+  // =========================================================================
+  // Delete Unit or Delete Whole Curriculum (Without Deleting Class)
+  // =========================================================================
+  getLockedTaughtLessonIds(classId) {
+    const lockedIds = new Set();
+    if (!classId) return lockedIds;
+    const currentDateStr = state.currentDate;
+    const { schedule, totalSlots } = Scheduler.generateScheduleForClass(classId);
+
+    if (totalSlots > 0) {
+      schedule.forEach(entry => {
+        if (entry.slot && entry.slot.date <= currentDateStr && entry.lesson) {
+          if (Array.isArray(entry.lesson.mergedLessonIds)) {
+            entry.lesson.mergedLessonIds.forEach(id => lockedIds.add(id));
+          } else if (entry.lesson.id) {
+            lockedIds.add(entry.lesson.id);
+          }
+        }
+      });
+    } else {
+      // Fallback when no timetable slots are assigned: protect explicit pinned/test dates <= Lock Threshold
+      const rawLessons = state.lessonPlans[classId] || [];
+      rawLessons.forEach(l => {
+        if ((l.isPinned && l.pinnedDate && l.pinnedDate <= currentDateStr) ||
+            (l.isTestMilestone && l.testDate && l.testDate <= currentDateStr)) {
+          lockedIds.add(l.id);
+        }
+      });
+    }
+    return lockedIds;
+  },
+
+  computeCurriculumDeletionPreview(classId, options = {}) {
+    const scope = options.scope === 'unit' ? 'unit' : 'all';
+    const targetUnit = (options.unitName || 'General Curriculum').trim();
+    const preserveLocked = Boolean(options.preserveLocked);
+    const keepFloats = Boolean(options.keepFloats);
+
+    const allLessons = state.lessonPlans[classId] || [];
+    const lockedIds = this.getLockedTaughtLessonIds(classId);
+
+    const inScopeLessons = scope === 'unit'
+      ? allLessons.filter(l => (l.unit || 'General Curriculum').trim() === targetUnit)
+      : [...allLessons];
+
+    const lockedInScope = inScopeLessons.filter(l => lockedIds.has(l.id));
+    const floatsInScope = inScopeLessons.filter(l => Boolean(l.isFloat));
+
+    const toDelete = [];
+    const toKeepInScope = [];
+    inScopeLessons.forEach(l => {
+      const keepAsLocked = preserveLocked && lockedIds.has(l.id);
+      const keepAsFloat = keepFloats && Boolean(l.isFloat);
+      if (keepAsLocked || keepAsFloat) {
+        toKeepInScope.push(l);
+      } else {
+        toDelete.push(l);
+      }
+    });
+
+    const milestonesDeleting = toDelete.filter(l => l.isPinned || l.isTestMilestone);
+
+    return {
+      scope,
+      unitName: scope === 'unit' ? targetUnit : null,
+      totalInScope: inScopeLessons.length,
+      lockedInScopeCount: lockedInScope.length,
+      floatsInScopeCount: floatsInScope.length,
+      deleteCount: toDelete.length,
+      keptInScopeCount: toKeepInScope.length,
+      milestonesDeletingCount: milestonesDeleting.length,
+      toDeleteIds: new Set(toDelete.map(l => l.id))
+    };
+  },
+
+  deleteCurriculumScope(classId, options = {}) {
+    if (!classId) return { primaryDeletedCount: 0, linkedDeletedTotal: 0, affectedClasses: [] };
+
+    const scope = options.scope === 'unit' ? 'unit' : 'all';
+    const unitName = options.unitName ? String(options.unitName).trim() : null;
+    const preserveLocked = Boolean(options.preserveLocked);
+    const keepFloats = Boolean(options.keepFloats);
+    const applyToLinked = Boolean(options.applyToLinked);
+
+    const applyDeletionToClass = (targetClassId) => {
+      const preview = this.computeCurriculumDeletionPreview(targetClassId, {
+        scope,
+        unitName,
+        preserveLocked,
+        keepFloats
+      });
+
+      if (preview.deleteCount === 0) return 0;
+
+      const currentLessons = state.data.lessonPlans[targetClassId] || [];
+      const remaining = currentLessons.filter(l => !preview.toDeleteIds.has(l.id));
+
+      // Clean any stale manual merge references whose adjacent partner was removed
+      remaining.forEach((lesson, idx) => {
+        if (lesson.mergeWithNextId) {
+          const next = remaining[idx + 1];
+          if (!next || next.id !== lesson.mergeWithNextId) {
+            delete lesson.mergeWithNextId;
+          }
+        }
+      });
+
+      state.data.lessonPlans[targetClassId] = remaining;
+
+      // Clean up collapsed topic keys for units that no longer have lessons in this class
+      const remainingUnits = new Set(remaining.map(l => (l.unit || 'General Curriculum').trim()));
+      Object.keys(this.collapsedTopics).forEach(k => {
+        if (k.startsWith(`${targetClassId}_`)) {
+          const u = k.slice(`${targetClassId}_`.length);
+          if (!remainingUnits.has(u)) {
+            delete this.collapsedTopics[k];
+          }
+        }
+      });
+
+      return preview.deleteCount;
+    };
+
+    const affectedClasses = [];
+    const primaryClass = state.classes.find(c => c.id === classId);
+    const primaryDeletedCount = applyDeletionToClass(classId);
+    if (primaryDeletedCount > 0 && primaryClass) {
+      affectedClasses.push({ id: classId, name: primaryClass.name, deleted: primaryDeletedCount });
+    }
+
+    let linkedDeletedTotal = 0;
+    if (applyToLinked) {
+      const linkedClasses = state.getLinkedClasses(classId);
+      linkedClasses.forEach(lc => {
+        const count = applyDeletionToClass(lc.id);
+        if (count > 0) {
+          linkedDeletedTotal += count;
+          affectedClasses.push({ id: lc.id, name: lc.name, deleted: count });
+        }
+      });
+    }
+
+    state.saveState();
+    return { primaryDeletedCount, linkedDeletedTotal, affectedClasses };
+  },
+
+  openDeleteCurriculumModal(scope = 'all', unitName = null) {
+    if (!this.selectedClassId && state.classes.length > 0) {
+      this.selectedClassId = state.classes[0].id;
+    }
+    const classId = this.selectedClassId;
+    const classObj = state.classes.find(c => c.id === classId);
+    if (!classObj) return;
+
+    const allLessons = state.lessonPlans[classId] || [];
+    if (allLessons.length === 0) {
+      showToastNotification(`ℹ️ ${classObj.name} has no lessons to delete.`);
+      return;
+    }
+
+    const cleanUnit = scope === 'unit' ? (unitName || 'General Curriculum').trim() : null;
+    const initialStats = this.computeCurriculumDeletionPreview(classId, {
+      scope,
+      unitName: cleanUnit,
+      preserveLocked: false,
+      keepFloats: false
+    });
+
+    if (initialStats.totalInScope === 0) {
+      showToastNotification(`ℹ️ No lessons found in target scope.`);
+      return;
+    }
+
+    this.pendingDeleteRequest = {
+      classId,
+      scope: scope === 'unit' ? 'unit' : 'all',
+      unitName: cleanUnit
+    };
+
+    if (typeof document === 'undefined') return;
+    const backdrop = document.getElementById('modal-delete-curriculum-backdrop');
+    if (!backdrop) return;
+
+    const titleEl = document.getElementById('delete-curriculum-modal-title');
+    if (titleEl) {
+      titleEl.textContent = scope === 'unit'
+        ? `Delete Unit: "${cleanUnit}"`
+        : `Delete Whole Curriculum (${classObj.name})`;
+    }
+
+    const chkLocked = document.getElementById('chk-del-preserve-locked');
+    const chkFloats = document.getElementById('chk-del-keep-floats');
+    const chkLinked = document.getElementById('chk-del-apply-linked');
+    const wrapLinked = document.getElementById('wrap-del-linked-classes');
+    const lblLinked = document.getElementById('lbl-del-apply-linked');
+
+    // Default to preserving past taught lessons whenever any taught lessons exist in scope
+    if (chkLocked) {
+      chkLocked.checked = initialStats.lockedInScopeCount > 0;
+    }
+    if (chkFloats) {
+      chkFloats.checked = false;
+    }
+
+    const linkedClasses = state.getLinkedClasses(classId);
+    if (wrapLinked && chkLinked) {
+      chkLinked.checked = false;
+      if (linkedClasses.length > 0) {
+        wrapLinked.style.display = 'flex';
+        if (lblLinked) {
+          const names = linkedClasses.map(l => l.name).join(', ');
+          lblLinked.textContent = `🔗 Also delete from linked parallel class(es): ${names}`;
+        }
+      } else {
+        wrapLinked.style.display = 'none';
+      }
+    }
+
+    this.refreshDeleteCurriculumModalPreview();
+    backdrop.classList.add('active');
+  },
+
+  refreshDeleteCurriculumModalPreview() {
+    if (typeof document === 'undefined' || !this.pendingDeleteRequest) return;
+    const { classId, scope, unitName } = this.pendingDeleteRequest;
+    const classObj = state.classes.find(c => c.id === classId);
+    if (!classObj) return;
+
+    const preserveLocked = document.getElementById('chk-del-preserve-locked')?.checked ?? false;
+    const keepFloats = document.getElementById('chk-del-keep-floats')?.checked ?? false;
+    const applyToLinked = document.getElementById('chk-del-apply-linked')?.checked ?? false;
+
+    const preview = this.computeCurriculumDeletionPreview(classId, {
+      scope,
+      unitName,
+      preserveLocked,
+      keepFloats
+    });
+
+    const lockDateFormatted = TermManager.formatDisplayDate(state.currentDate);
+    const lblLocked = document.getElementById('lbl-del-preserve-locked');
+    if (lblLocked) {
+      lblLocked.textContent = `🔒 Preserve past lessons taught on or before Lock Threshold (${lockDateFormatted}) — ${preview.lockedInScopeCount} in scope`;
+    }
+    const lblFloats = document.getElementById('lbl-del-keep-floats');
+    if (lblFloats) {
+      lblFloats.textContent = `🎈 Keep Float / buffer lessons — ${preview.floatsInScopeCount} in scope`;
+    }
+
+    let linkedDeleteCount = 0;
+    if (applyToLinked) {
+      state.getLinkedClasses(classId).forEach(lc => {
+        const lp = this.computeCurriculumDeletionPreview(lc.id, {
+          scope,
+          unitName,
+          preserveLocked,
+          keepFloats
+        });
+        linkedDeleteCount += lp.deleteCount;
+      });
+    }
+
+    const totalDeletingAcrossAll = preview.deleteCount + linkedDeleteCount;
+
+    const summaryBox = document.getElementById('delete-curriculum-summary-box');
+    if (summaryBox) {
+      const targetDesc = scope === 'unit'
+        ? `unit <strong>"${escapeHtml(unitName)}"</strong> in <strong>${escapeHtml(classObj.name)}</strong>`
+        : `the <strong>entire curriculum</strong> of <strong>${escapeHtml(classObj.name)}</strong>`;
+
+      let milestoneNote = '';
+      if (preview.milestonesDeletingCount > 0) {
+        milestoneNote = `<div style="margin-top:0.4rem; font-size:0.79rem; color:var(--warning-text, #d97706); font-weight:700;">⚠️ Includes ${preview.milestonesDeletingCount} pinned or assessment milestone lesson${preview.milestonesDeletingCount !== 1 ? 's' : ''}.</div>`;
+      }
+
+      let linkedNote = '';
+      if (applyToLinked) {
+        linkedNote = `<div style="margin-top:0.3rem; font-size:0.8rem; color:var(--primary); font-weight:700;">🔗 Plus <strong>${linkedDeleteCount}</strong> matching lesson${linkedDeleteCount !== 1 ? 's' : ''} across linked parallel class(es).</div>`;
+      }
+
+      let zeroWarn = '';
+      if (totalDeletingAcrossAll === 0) {
+        zeroWarn = `<div style="margin-top:0.45rem; font-size:0.79rem; color:var(--text-muted); font-style:italic;">All ${preview.totalInScope} lesson${preview.totalInScope !== 1 ? 's' : ''} in this scope are currently protected by the checkboxes below. Uncheck an option below if you wish to delete them.</div>`;
+      }
+
+      summaryBox.innerHTML = `
+        <div>
+          Removing lessons from ${targetDesc} (<strong>${preview.totalInScope}</strong> total lesson${preview.totalInScope !== 1 ? 's' : ''} in scope).
+        </div>
+        <div style="margin-top:0.35rem; font-weight:800; color:var(--danger, #ef4444);">
+          🗑️ <strong>${preview.deleteCount}</strong> lesson${preview.deleteCount !== 1 ? 's' : ''} will be deleted${preview.keptInScopeCount > 0 ? ` • <span style="color:var(--success-text, #10b981);">${preview.keptInScopeCount} preserved</span>` : ''}.
+        </div>
+        ${linkedNote}
+        ${milestoneNote}
+        ${zeroWarn}
+        <div style="margin-top:0.45rem; font-size:0.77rem; color:var(--text-muted);">
+          ✓ Class <strong>${escapeHtml(classObj.name)}</strong>, its timetable rotation slots, and class links will remain intact.
+        </div>
+      `;
+    }
+
+    const confirmBtn = document.getElementById('btn-confirm-delete-curriculum');
+    if (confirmBtn) {
+      confirmBtn.disabled = totalDeletingAcrossAll === 0;
+      confirmBtn.style.opacity = totalDeletingAcrossAll === 0 ? '0.45' : '1';
+      confirmBtn.textContent = totalDeletingAcrossAll > 0
+        ? `🗑️ Delete ${totalDeletingAcrossAll} Lesson${totalDeletingAcrossAll !== 1 ? 's' : ''}`
+        : `🗑️ No Lessons Selected`;
+    }
+  },
+
+  confirmDeleteCurriculumFromModal() {
+    if (!this.pendingDeleteRequest) return;
+    const { classId, scope, unitName } = this.pendingDeleteRequest;
+    const preserveLocked = document.getElementById('chk-del-preserve-locked')?.checked ?? false;
+    const keepFloats = document.getElementById('chk-del-keep-floats')?.checked ?? false;
+    const applyToLinked = document.getElementById('chk-del-apply-linked')?.checked ?? false;
+
+    const result = this.deleteCurriculumScope(classId, {
+      scope,
+      unitName,
+      preserveLocked,
+      keepFloats,
+      applyToLinked
+    });
+
+    this.pendingDeleteRequest = null;
+    if (typeof document !== 'undefined') {
+      const backdrop = document.getElementById('modal-delete-curriculum-backdrop');
+      if (backdrop) backdrop.classList.remove('active');
+    }
+
+    const totalRemoved = result.primaryDeletedCount + result.linkedDeletedTotal;
+    if (totalRemoved > 0) {
+      const label = scope === 'unit' ? `unit "${unitName}"` : 'curriculum';
+      const linkedSuffix = result.linkedDeletedTotal > 0 ? ` (+${result.linkedDeletedTotal} in linked classes)` : '';
+      showToastNotification(`🗑️ Deleted ${result.primaryDeletedCount} lesson${result.primaryDeletedCount !== 1 ? 's' : ''} from ${label}${linkedSuffix}.`);
+      this.renderClassSelector();
+      this.renderLessonList();
+      triggerRefresh(false, true);
+    }
   },
 
   validateAndClearInvalidAnchorsAfterReorder(classId, movedLessonIds = new Set()) {
@@ -1849,10 +2214,24 @@ export const LessonUI = {
         if (e.target.files && e.target.files[0]) {
           this.handleCurriculumFileUpload(e.target.files[0]);
         }
+      } else if (
+        e.target.id === 'chk-del-preserve-locked' ||
+        e.target.id === 'chk-del-keep-floats' ||
+        e.target.id === 'chk-del-apply-linked'
+      ) {
+        this.refreshDeleteCurriculumModalPreview();
       }
     });
 
     document.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-delete-whole-curriculum')) {
+        this.openDeleteCurriculumModal('all', null);
+        return;
+      }
+      if (e.target.closest('#btn-confirm-delete-curriculum')) {
+        this.confirmDeleteCurriculumFromModal();
+        return;
+      }
       if (e.target.closest('#btn-open-link-classes')) {
         this.openLinkClassesModal();
         return;

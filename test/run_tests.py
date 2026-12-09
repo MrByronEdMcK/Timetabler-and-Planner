@@ -1736,6 +1736,19 @@ def run():
     runner.assert_true("targetView === 'docx-builder'" in app_js and '!DocxImportUI.isActiveView' in app_js, 'js/app.js supports docx-builder view navigation and isolates 1-5 shortcuts while active')
     runner.assert_true("id: 'docx-importer'" in help_code, 'js/help.js documents the .docx Curriculum Builder & JSON Merger Screen')
 
+    # -------------------------------------------------------------------------
+    # TEST 41: Delete Unit & Delete Whole Curriculum Without Deleting Class
+    # -------------------------------------------------------------------------
+    print("\nTest 41: Delete Unit & Delete Whole Curriculum Without Deleting Class")
+    with open('js/ui/lessonUI.js', 'r', encoding='utf-8') as f:
+        lesson_ui_code = f.read()
+    runner.assert_true('id="btn-delete-whole-curriculum"' in idx_html and '>🗑️<' in idx_html, 'index.html includes emoji-only 🗑️ whole curriculum delete button in sequence header')
+    runner.assert_true('delete-unit-btn' in lesson_ui_code and '>🗑️</button>' in lesson_ui_code, 'lessonUI.js renders emoji-only 🗑️ delete button on each unit header')
+    runner.assert_true("e.target.closest('.delete-unit-btn')" in lesson_ui_code, 'Clicking unit header 🗑️ button does not trigger unit collapse/expand')
+    runner.assert_true('id="modal-delete-curriculum-backdrop"' in idx_html, 'index.html includes styled #modal-delete-curriculum-backdrop confirmation modal')
+    runner.assert_true('id="chk-del-preserve-locked"' in idx_html and 'id="chk-del-keep-floats"' in idx_html and 'id="chk-del-apply-linked"' in idx_html, 'Confirmation modal includes Lock Threshold, Keep Floats, and Linked Classes checkboxes')
+    runner.assert_true('deleteCurriculumScope(' in lesson_ui_code and 'getLockedTaughtLessonIds(' in lesson_ui_code, 'lessonUI.js implements deleteCurriculumScope and Lock Threshold lesson detection')
+
     print('\n==================================================')
     print(f'Test Results: {runner.passes} PASSED, {runner.fails} FAILED')
     print('==================================================\n')
