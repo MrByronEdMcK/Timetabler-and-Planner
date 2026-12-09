@@ -3,10 +3,13 @@
    Run via Node.js: node test/scheduler.test.js
    ========================================================================== */
 
-import { state } from '../js/state.js';
+import { state, sanitizeLessonPlans } from '../js/state.js';
 import { TermManager } from '../js/termManager.js';
 import { TimetableManager } from '../js/timetableManager.js';
 import { Scheduler } from '../js/scheduler.js';
+import { LessonUI } from '../js/ui/lessonUI.js';
+import { CalendarUI } from '../js/ui/calendarUI.js';
+import { MasterScheduleUI } from '../js/ui/masterScheduleUI.js';
 
 let passes = 0;
 let fails = 0;
@@ -123,6 +126,258 @@ assert(aprilPreDST >= 1 && aprilPostDST >= 1, `Calculated consistent week cycles
 console.log('\nTest 10: State Store v3 Schema Integrity');
 assert(state.data.currentDate === '2026-07-22', `StateStore currentDate properly initialized`);
 assert(Array.isArray(state.classes) && state.classes.length > 0, `StateStore classes properly loaded`);
+assert(state.whiteboardShowLiSc === true, `Default whiteboardShowLiSc is ON (true)`);
+assert(state.whiteboardShowClasswork === false, `Default whiteboardShowClasswork is OFF (false)`);
+
+// Test 11: Learning Intentions & Success Criteria Merging, Sanitization, Sync & Export
+console.log('\nTest 11: Learning Intentions & Success Criteria (LI & SC) Merging, Sync & Export');
+const mergeSource1 = {
+  id: 'm_li_1',
+  title: 'Equations Part A',
+  unit: 'Algebra',
+  learningIntentions: [
+    'Understand how to maintain balance across an equals sign when performing inverse operations.',
+    'Identify like terms in multi-step algebraic expressions.'
+  ],
+  successCriteria: [
+    'I can isolate the pronumeral in one-step equations.',
+    'I can check my solution by substituting back into the original equation.'
+  ],
+  classwork: [{ type: 'Textbook', work: '4A Q1-4', link: '' }]
+};
+const mergeSource2 = {
+  id: 'm_li_2',
+  title: 'Equations Part B',
+  unit: 'Algebra',
+  learningIntentions: [
+    'Identify like terms in multi-step algebraic expressions.', // duplicate to verify clean deduplication
+    'Solve linear equations with pronumerals on both sides.'
+  ],
+  successCriteria: [
+    'I can collect pronumeral terms on one side and constants on the other.'
+  ],
+  classwork: [{ type: 'Worksheets', work: 'Sheet 4B', link: '' }]
+};
+
+const mergedLiSc = Scheduler.buildMergedLessonObject(mergeSource1, mergeSource2, true);
+assert(
+  Array.isArray(mergedLiSc.learningIntentions) &&
+  mergedLiSc.learningIntentions.length === 3 &&
+  mergedLiSc.learningIntentions[0].startsWith('Understand how') &&
+  mergedLiSc.learningIntentions[1].startsWith('Identify like terms') &&
+  mergedLiSc.learningIntentions[2].startsWith('Solve linear equations'),
+  `Merged lesson combines Learning Intentions in order and deduplicates identical sentences`
+);
+assert(
+  Array.isArray(mergedLiSc.successCriteria) &&
+  mergedLiSc.successCriteria.length === 3 &&
+  mergedLiSc.successCriteria[2].startsWith('I can collect pronumeral terms'),
+  `Merged lesson combines variable-length Success Criteria lists in order`
+);
+
+// Sanitization removes empty/whitespace LI & SC entries
+const dirtyPlans = {
+  c_test: [
+    {
+      id: 'dirty_1',
+      title: 'Dirty Lesson',
+      learningIntentions: ['  Valid intention  ', '   ', ''],
+      successCriteria: ['', '  Valid criteria 1 ', null, 'Valid criteria 2']
+    }
+  ]
+};
+const wasCleaned = sanitizeLessonPlans(dirtyPlans);
+assert(
+  wasCleaned &&
+  dirtyPlans.c_test[0].learningIntentions.length === 1 &&
+  dirtyPlans.c_test[0].learningIntentions[0] === 'Valid intention' &&
+  dirtyPlans.c_test[0].successCriteria.length === 2,
+  `sanitizeLessonPlans trims and removes blank Learning Intentions & Success Criteria`
+);
+
+// Linked Class Sync with LI & SC
+state.data.lessonPlans['c_sync_target'] = [];
+state.syncLinkedLessonWithOptions('c1', mergeSource1, 'c_sync_target', { classwork: true, titles: true, content: true, lisc: true });
+const syncedTarget = state.data.lessonPlans['c_sync_target'][0];
+assert(
+  syncedTarget &&
+  syncedTarget.learningIntentions.length === 2 &&
+  syncedTarget.successCriteria.length === 2,
+  `syncLinkedLessonWithOptions syncs Learning Intentions & Success Criteria to linked class`
+);
+delete state.data.lessonPlans['c_sync_target'];
+
+// Curriculum Export includes LI & SC
+const exportPayload = LessonUI.buildCurriculumExportPayload('c1', null, { classwork: true, content: true, lisc: true, tags: true, dates: false });
+const exportedL1 = exportPayload.lessons.find(l => l.title === 'Intro to Linear Equations');
+assert(
+  exportedL1 &&
+  Array.isArray(exportedL1.learningIntentions) && exportedL1.learningIntentions.length === 1 &&
+  Array.isArray(exportedL1.successCriteria) && exportedL1.successCriteria.length === 2,
+  `Curriculum export payload preserves Learning Intentions & Success Criteria`
+);
+
+// Test 12: Master Pacing Direct Blockout Actions, Lock Threshold & Empty-Day Cross-Class Isolation
+console.log('\nTest 12: Master Pacing Blockout Controls, Lock Threshold & Affected-Slot Isolation');
+{
+  const origEvents = JSON.parse(JSON.stringify(state.events));
+  const origDate = state.currentDate;
+  state.setCurrentDate('2026-07-22'); // Term 3 Week 2 Wednesday (2026-07-20 Mon .. 2026-07-24 Fri)
+
+  // Add mock DOM harness for MasterScheduleUI & CalendarUI
+  const mockEls = {};
+  const makeEl = (id) => ({
+    id,
+    value: '',
+    min: '',
+    checked: false,
+    disabled: false,
+    textContent: '',
+    innerHTML: '',
+    style: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener() {},
+    querySelectorAll() { return []; }
+  });
+  [
+    'master-calendar-grid-container',
+    'modal-event-backdrop',
+    'event-modal-title',
+    'btn-submit-event',
+    'btn-modal-delete-event',
+    'event-edit-id',
+    'event-title',
+    'event-date',
+    'event-end-date',
+    'event-type',
+    'event-classes-checklist',
+    'event-period-select',
+    'event-block-allday',
+    'event-multiday-notice',
+    'event-period-group',
+    'event-list-container'
+  ].forEach(id => { mockEls[id] = makeEl(id); });
+
+  globalThis.document = {
+    getElementById(id) { return mockEls[id] || null; },
+    createElement(tag) { return makeEl(tag); },
+    body: { appendChild() {} },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    addEventListener() {}
+  };
+
+  // In Week B (Term 3 Week 2: Mon 2026-07-20 to Fri 2026-07-24):
+  // Default slots for Week 2 ('2_5_*'): 'c1' has NO slots on Friday (day 5 of cycle week 2)!
+  // Add a whole-day blockout on Friday 2026-07-24 ONLY for 'c3' (Year 11 Physics)
+  state.data.events.push({
+    id: 'ev_c3_only_fri',
+    title: 'Year 11 Physics Excursion',
+    date: '2026-07-24',
+    startDate: '2026-07-24',
+    endDate: '2026-07-24',
+    type: 'excursion',
+    blockAllDay: true,
+    affectedClassIds: ['c3'],
+    affectedClassId: 'c3'
+  });
+  // Also add a future blockout on Thursday 2026-07-23 affecting 'c1'
+  state.data.events.push({
+    id: 'ev_c1_future_thu',
+    title: 'Maths Competition',
+    date: '2026-07-23',
+    startDate: '2026-07-23',
+    endDate: '2026-07-23',
+    type: 'other',
+    blockAllDay: true,
+    affectedClassIds: ['c1'],
+    affectedClassId: 'c1'
+  });
+  // And a past/locked blockout on Tuesday 2026-07-21 affecting 'c1'
+  state.data.events.push({
+    id: 'ev_c1_past_tue',
+    title: 'Past Tuesday Incursion',
+    date: '2026-07-21',
+    startDate: '2026-07-21',
+    endDate: '2026-07-21',
+    type: 'other',
+    blockAllDay: true,
+    affectedClassIds: ['c1'],
+    affectedClassId: 'c1'
+  });
+
+  // Filter Master Schedule to 'c1' (Year 9 Mathematics) for Term 3 Week 2
+  MasterScheduleUI.rangeMode = 'RANGE';
+  MasterScheduleUI.startTermId = 't3';
+  MasterScheduleUI.startWeekNum = 2;
+  MasterScheduleUI.endTermId = 't3';
+  MasterScheduleUI.endWeekNum = 2;
+  MasterScheduleUI.selectedClassIds = ['c1'];
+  MasterScheduleUI.renderCalendarGrid();
+
+  const gridHtml = mockEls['master-calendar-grid-container'].innerHTML;
+
+  // 1) Cross-class empty-day check: 'Year 11 Physics Excursion' on Friday MUST NOT appear on 'c1's calendar!
+  assert(
+    !gridHtml.includes('Year 11 Physics Excursion'),
+    `Blockout for Class c3 does NOT leak onto Class c1's calendar on an empty day with no c1 slots`
+  );
+
+  // 2) Affected future slot check: 'Maths Competition' on Thursday 2026-07-23 DOES appear with editable & quick-remove controls
+  assert(
+    gridHtml.includes('Maths Competition') &&
+    gridHtml.includes('data-event-id="ev_c1_future_thu"') &&
+    gridHtml.includes('btn-slot-remove-blockout'),
+    `Future blockout for c1 renders directly over affected slot with edit & quick-remove (✕) controls`
+  );
+
+  // 3) Lock threshold check: Past days (<= 2026-07-22) do NOT have '+ Blockout' button or quick-remove button
+  assert(
+    !gridHtml.includes('btn-day-add-blockout" data-date="2026-07-21"') &&
+    !gridHtml.includes('btn-day-add-blockout" data-date="2026-07-22"') &&
+    gridHtml.includes('btn-day-add-blockout" data-date="2026-07-23"') &&
+    gridHtml.includes('btn-day-add-blockout" data-date="2026-07-24"'),
+    `Day-card "+ Blockout" button appears strictly on future unlocked days (> Lock Threshold)`
+  );
+  assert(
+    !gridHtml.includes('btn-slot-remove-blockout" data-event-id="ev_c1_past_tue"'),
+    `Locked past blockouts do not render quick-remove (✕) button`
+  );
+
+  // 4) Pre-filling Add Blockout Modal from Master Pacing
+  CalendarUI.openAddEventModal({
+    defaultDate: '2026-07-24',
+    defaultClassIds: ['c1'],
+    minDate: MasterScheduleUI.getFirstUnlockedDateStr()
+  });
+  assert(
+    mockEls['event-date'].value === '2026-07-24' &&
+    mockEls['event-date'].min === '2026-07-23' &&
+    mockEls['btn-modal-delete-event'].style.display === 'none' &&
+    !mockEls['event-classes-checklist'].innerHTML.includes('id="event-class-check-all" checked'),
+    `CalendarUI.openAddEventModal pre-fills clicked date, enforces Lock Threshold minDate, and scopes checklist to active Class Filter`
+  );
+
+  // 5) Opening Edit Blockout Modal & Deleting via CalendarUI.deleteEventById
+  CalendarUI.openEditEventModal('ev_c1_future_thu', { minDate: '2026-07-23' });
+  assert(
+    mockEls['event-edit-id'].value === 'ev_c1_future_thu' &&
+    mockEls['btn-modal-delete-event'].style.display === 'inline-flex',
+    `CalendarUI.openEditEventModal populates target blockout and reveals Delete Blockout button`
+  );
+
+  const deletedOk = CalendarUI.deleteEventById('ev_c1_future_thu');
+  assert(
+    deletedOk && !state.events.some(e => e.id === 'ev_c1_future_thu'),
+    `CalendarUI.deleteEventById removes the blockout event cleanly`
+  );
+
+  // Restore clean state
+  state.data.events = origEvents;
+  state.setCurrentDate(origDate);
+  MasterScheduleUI.selectedClassIds = ['ALL'];
+  delete globalThis.document;
+}
 
 console.log(`\n==========================================`);
 console.log(`Test Results: ${passes} PASSED, ${fails} FAILED`);

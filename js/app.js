@@ -297,11 +297,22 @@ export const ThemeManager = {
     if (save) state.setTheme(theme);
     document.documentElement.setAttribute('data-theme', theme);
     document.body.setAttribute('data-theme', theme);
-    const btns = document.querySelectorAll('#btn-toggle-theme, #btn-toggle-whiteboard-theme');
-    btns.forEach(btn => {
-      btn.innerHTML = (theme === 'light') ? '☀️ Light' : '🌙 Dark';
-      btn.title = `Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`;
-    });
+
+    const mainBtn = document.getElementById('btn-toggle-theme');
+    if (mainBtn) {
+      mainBtn.innerHTML = (theme === 'light') ? '☀️ Light' : '🌙 Dark';
+      mainBtn.title = `Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`;
+    }
+
+    const wbThemeBtn = document.getElementById('btn-toggle-whiteboard-theme');
+    if (wbThemeBtn) {
+      wbThemeBtn.innerHTML = (theme === 'light')
+        ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>'
+        : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
+      const nextLabel = `Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`;
+      wbThemeBtn.title = nextLabel;
+      wbThemeBtn.setAttribute('aria-label', nextLabel);
+    }
   },
 
   applyAccent(accent, save = true) {
@@ -437,6 +448,12 @@ function bindGlobalEvents() {
     const isEditing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (activeEl && activeEl.isContentEditable);
 
     if (e.key === 'Escape') {
+      const wbDropdownMenu = document.getElementById('wb-progress-dropdown-menu');
+      if (wbDropdownMenu && !wbDropdownMenu.classList.contains('hidden')) {
+        HomeworkUI.toggleProgressDropdown(false);
+        return;
+      }
+
       const popover = document.getElementById('header-accent-popover');
       if (popover && !popover.classList.contains('hidden')) {
         popover.classList.add('hidden');
@@ -623,6 +640,13 @@ function initApp() {
             id: 'lp1',
             title: 'Photosynthesis & Light Absorption',
             unit: 'Biology',
+            learningIntentions: [
+              'Understand how chloroplasts absorb light energy to convert carbon dioxide and water into glucose.'
+            ],
+            successCriteria: [
+              'I can write the balanced word equation for photosynthesis.',
+              'I can explain the role of chlorophyll inside chloroplasts.'
+            ],
             classwork: [
               { type: 'Textbook', work: 'Pages 104-108 Questions 1-5', link: 'https://classroom.google.com/c/12345/p1' },
               { type: 'Worksheet', work: 'Chloroplast Diagram Worksheet', link: 'https://docs.google.com/document/d/xyz' }

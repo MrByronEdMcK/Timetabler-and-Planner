@@ -171,12 +171,16 @@ export const LessonUI = {
     }
 
     const classwork = this.readClassworkInputsFromModal();
+    const learningIntentions = this.readLiScInputsFromModal('li');
+    const successCriteria = this.readLiScInputsFromModal('sc');
 
     const currentLesson = {
       id: lessonId || `l_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       title: title,
       unit: unit || 'General Curriculum',
       content: content || '',
+      learningIntentions: learningIntentions,
+      successCriteria: successCriteria,
       classwork: classwork,
       isFloat: isFloat,
       isRevision: isRevision
@@ -254,6 +258,7 @@ export const LessonUI = {
 
     const syncOptClasswork = document.getElementById('sync-opt-classwork')?.checked ?? true;
     const syncOptTitles = document.getElementById('sync-opt-titles')?.checked ?? true;
+    const syncOptLiSc = document.getElementById('sync-opt-lisc')?.checked ?? true;
     const syncOptContent = document.getElementById('sync-opt-content')?.checked ?? true;
 
     const scopeRadio = document.querySelector('input[name="sync-scope"]:checked');
@@ -262,6 +267,7 @@ export const LessonUI = {
     const options = {
       classwork: syncOptClasswork,
       titles: syncOptTitles,
+      lisc: syncOptLiSc,
       content: syncOptContent
     };
 
@@ -393,6 +399,11 @@ export const LessonUI = {
           : [];
         if (validTasks.length > 0) {
           tagsHtml += `<span class="tag" style="background:rgba(59,130,246,0.2); color:#60a5fa; border:1px solid rgba(59,130,246,0.4);">📚 ${validTasks.length} Task${validTasks.length > 1 ? 's' : ''}</span> `;
+        }
+        const validLiCount = Array.isArray(lesson.learningIntentions) ? lesson.learningIntentions.filter(s => s && String(s).trim()).length : 0;
+        const validScCount = Array.isArray(lesson.successCriteria) ? lesson.successCriteria.filter(s => s && String(s).trim()).length : 0;
+        if (validLiCount > 0 || validScCount > 0) {
+          tagsHtml += `<span class="tag" style="background:rgba(16,185,129,0.16); color:var(--success-text, #10b981); border:1px solid rgba(16,185,129,0.35);" title="${validLiCount} Learning Intention(s), ${validScCount} Success Criteria">🎯 LI &amp; SC</span> `;
         }
 
         html += `
@@ -985,6 +996,82 @@ export const LessonUI = {
     }
   },
 
+  autoResizeLiScTextarea(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    if (el.scrollHeight > 0) {
+      el.style.height = `${Math.max(36, el.scrollHeight)}px`;
+    }
+  },
+
+  renderLiScInputs(learningIntentions = [], successCriteria = []) {
+    const liContainer = document.getElementById('li-inputs-container');
+    const scContainer = document.getElementById('sc-inputs-container');
+
+    const cleanLi = Array.isArray(learningIntentions)
+      ? learningIntentions.map(s => String(s || '').trim()).filter(Boolean)
+      : [];
+    const cleanSc = Array.isArray(successCriteria)
+      ? successCriteria.map(s => String(s || '').trim()).filter(Boolean)
+      : [];
+
+    if (liContainer) {
+      liContainer.innerHTML = cleanLi.map(val => `
+        <div class="lisc-input-row">
+          <textarea class="form-control lisc-sentence-input li-sentence-input" rows="1" placeholder="Enter a Learning Intention sentence...">${escapeHtml(val)}</textarea>
+          <button type="button" class="btn btn-danger btn-xs btn-remove-lisc-row" title="Delete Learning Intention" style="padding:0.25rem 0.45rem;">🗑️</button>
+        </div>
+      `).join('');
+    }
+
+    if (scContainer) {
+      scContainer.innerHTML = cleanSc.map(val => `
+        <div class="lisc-input-row">
+          <textarea class="form-control lisc-sentence-input sc-sentence-input" rows="1" placeholder="Enter a Success Criteria sentence...">${escapeHtml(val)}</textarea>
+          <button type="button" class="btn btn-danger btn-xs btn-remove-lisc-row" title="Delete Success Criteria" style="padding:0.25rem 0.45rem;">🗑️</button>
+        </div>
+      `).join('');
+    }
+
+    setTimeout(() => {
+      document.querySelectorAll('#lisc-section-container .lisc-sentence-input').forEach(ta => this.autoResizeLiScTextarea(ta));
+    }, 0);
+  },
+
+  addLiScInputRow(kind = 'li', value = '') {
+    const isLi = (kind === 'li');
+    const container = document.getElementById(isLi ? 'li-inputs-container' : 'sc-inputs-container');
+    if (!container) return;
+    const div = document.createElement('div');
+    div.className = 'lisc-input-row';
+    const inputClass = isLi ? 'li-sentence-input' : 'sc-sentence-input';
+    const placeholder = isLi ? 'Enter a Learning Intention sentence...' : 'Enter a Success Criteria sentence...';
+    const delTitle = isLi ? 'Delete Learning Intention' : 'Delete Success Criteria';
+    div.innerHTML = `
+      <textarea class="form-control lisc-sentence-input ${inputClass}" rows="1" placeholder="${placeholder}">${escapeHtml(value)}</textarea>
+      <button type="button" class="btn btn-danger btn-xs btn-remove-lisc-row" title="${delTitle}" style="padding:0.25rem 0.45rem;">🗑️</button>
+    `;
+    container.appendChild(div);
+    const ta = div.querySelector('textarea');
+    if (ta) {
+      this.autoResizeLiScTextarea(ta);
+      ta.focus();
+    }
+  },
+
+  readLiScInputsFromModal(kind = 'li') {
+    const selector = kind === 'li'
+      ? '#li-inputs-container .li-sentence-input'
+      : '#sc-inputs-container .sc-sentence-input';
+    const inputs = document.querySelectorAll(selector);
+    const items = [];
+    inputs.forEach(input => {
+      const val = (input.value || '').trim();
+      if (val) items.push(val);
+    });
+    return items;
+  },
+
   renderClassworkInputs(classworkArray = []) {
     const container = document.getElementById('classwork-inputs-container');
     if (!container) return;
@@ -1065,6 +1152,7 @@ export const LessonUI = {
       slotGroup.style.display = 'none';
     }
 
+    this.renderLiScInputs([], []);
     this.renderClassworkInputs([]);
     this.populateUnitAutocomplete();
     this.bindTestCheckToggle();
@@ -1115,11 +1203,15 @@ export const LessonUI = {
       if (slotGroup) slotGroup.style.display = 'none';
     }
 
+    this.renderLiScInputs(lesson.learningIntentions || [], lesson.successCriteria || []);
     this.renderClassworkInputs(lesson.classwork || []);
     this.populateUnitAutocomplete();
     this.bindTestCheckToggle();
     this.initRichToolbar();
     this.updateSyncLinkedCheckboxInModal();
+    setTimeout(() => {
+      document.querySelectorAll('#lisc-section-container .lisc-sentence-input').forEach(ta => this.autoResizeLiScTextarea(ta));
+    }, 20);
     backdrop.classList.add('active');
   },
 
@@ -1141,10 +1233,11 @@ export const LessonUI = {
     }));
   },
 
-  buildCurriculumExportPayload(classId, selectedUnits = null, options = { classwork: true, content: true, tags: true, dates: false }) {
+  buildCurriculumExportPayload(classId, selectedUnits = null, options = { classwork: true, content: true, lisc: true, tags: true, dates: false }) {
     const classObj = state.classes.find(c => c.id === classId);
     const rawLessons = state.lessonPlans[classId] || [];
     const unitFilter = selectedUnits ? new Set(selectedUnits) : null;
+    const includeLiSc = options.lisc !== undefined ? Boolean(options.lisc) : true;
 
     const filteredLessons = rawLessons
       .filter(l => {
@@ -1162,10 +1255,19 @@ export const LessonUI = {
               }))
           : [];
 
+        const cleanLi = includeLiSc && Array.isArray(l.learningIntentions)
+          ? l.learningIntentions.map(s => String(s || '').trim()).filter(Boolean)
+          : [];
+        const cleanSc = includeLiSc && Array.isArray(l.successCriteria)
+          ? l.successCriteria.map(s => String(s || '').trim()).filter(Boolean)
+          : [];
+
         const exportedLesson = {
           title: l.title || 'Untitled Lesson',
           unit: (l.unit || 'General Curriculum').trim(),
           content: options.content ? (l.content || '') : '',
+          learningIntentions: cleanLi,
+          successCriteria: cleanSc,
           classwork: cleanCw,
           isFloat: options.tags ? Boolean(l.isFloat) : false,
           isRevision: options.tags ? Boolean(l.isRevision) : false,
@@ -1317,6 +1419,7 @@ export const LessonUI = {
 
     const options = {
       classwork: document.getElementById('export-opt-classwork')?.checked ?? true,
+      lisc: document.getElementById('export-opt-lisc')?.checked ?? true,
       content: document.getElementById('export-opt-content')?.checked ?? true,
       tags: document.getElementById('export-opt-tags')?.checked ?? true,
       dates: document.getElementById('export-opt-dates')?.checked ?? false
@@ -1632,11 +1735,20 @@ export const LessonUI = {
               }))
           : [];
 
+        const cleanLi = Array.isArray(l.learningIntentions)
+          ? l.learningIntentions.map(s => String(s || '').trim()).filter(Boolean)
+          : [];
+        const cleanSc = Array.isArray(l.successCriteria)
+          ? l.successCriteria.map(s => String(s || '').trim()).filter(Boolean)
+          : [];
+
         const cloned = {
           id: `l_${Date.now()}_${idx}_${Math.random().toString(36).substr(2, 5)}`,
           title: l.title || 'Untitled Lesson',
           unit: (l.unit || 'General Curriculum').trim(),
           content: l.content || '',
+          learningIntentions: cleanLi,
+          successCriteria: cleanSc,
           classwork: cleanCw,
           isFloat: Boolean(l.isFloat),
           isRevision: Boolean(l.isRevision),
@@ -1936,6 +2048,18 @@ export const LessonUI = {
         const row = removeBtn.closest('.classwork-input-row');
         if (row) row.remove();
       }
+
+      const removeLiScBtn = e.target.closest('.btn-remove-lisc-row');
+      if (removeLiScBtn) {
+        const row = removeLiScBtn.closest('.lisc-input-row');
+        if (row) row.remove();
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (e.target && e.target.classList && e.target.classList.contains('lisc-sentence-input')) {
+        this.autoResizeLiScTextarea(e.target);
+      }
     });
 
     const insertFloatBtn = document.getElementById('btn-insert-float-lesson');
@@ -1963,6 +2087,22 @@ export const LessonUI = {
         state.saveState();
         this.renderLessonList();
         triggerRefresh(false, true);
+      });
+    }
+
+    const addLiBtn = document.getElementById('btn-add-li-row');
+    if (addLiBtn && !addLiBtn._hasClickListener) {
+      addLiBtn._hasClickListener = true;
+      addLiBtn.addEventListener('click', () => {
+        this.addLiScInputRow('li');
+      });
+    }
+
+    const addScBtn = document.getElementById('btn-add-sc-row');
+    if (addScBtn && !addScBtn._hasClickListener) {
+      addScBtn._hasClickListener = true;
+      addScBtn.addEventListener('click', () => {
+        this.addLiScInputRow('sc');
       });
     }
 
@@ -2021,6 +2161,8 @@ export const LessonUI = {
         }
 
         const classwork = this.readClassworkInputsFromModal();
+        const learningIntentions = this.readLiScInputsFromModal('li');
+        const successCriteria = this.readLiScInputsFromModal('sc');
 
         if (lessonId) {
           const existing = state.data.lessonPlans[classId].find(l => l.id === lessonId);
@@ -2028,6 +2170,8 @@ export const LessonUI = {
             existing.title = title;
             existing.unit = unit || 'General Curriculum';
             existing.content = content || '';
+            existing.learningIntentions = learningIntentions;
+            existing.successCriteria = successCriteria;
             existing.classwork = classwork;
             existing.isFloat = isFloat;
             existing.isRevision = isRevision;
@@ -2064,6 +2208,8 @@ export const LessonUI = {
                 title: t,
                 unit: unit || 'General Curriculum',
                 content: content || '',
+                learningIntentions: [...learningIntentions],
+                successCriteria: [...successCriteria],
                 classwork: JSON.parse(JSON.stringify(classwork)),
                 isFloat: isFloat,
                 isRevision: isRevision,
@@ -2084,6 +2230,8 @@ export const LessonUI = {
               title: title,
               unit: unit || 'General Curriculum',
               content: content || '',
+              learningIntentions: learningIntentions,
+              successCriteria: successCriteria,
               classwork: classwork,
               isFloat: isFloat,
               isRevision: isRevision,
@@ -2136,6 +2284,36 @@ export const LessonViewer = {
       slotMeta = `<div>📅 <strong>Scheduled Slot:</strong> ${escapeHtml(slotInfo.termName ? `${slotInfo.termName} • ` : '')}${TermManager.formatDisplayDate(slotInfo.date)}${slotInfo.periodName ? ` (${escapeHtml(slotInfo.periodName)})` : ''}</div>`;
     }
 
+    let liscHtml = '';
+    const validLi = Array.isArray(lesson.learningIntentions)
+      ? lesson.learningIntentions.map(s => String(s || '').trim()).filter(Boolean)
+      : [];
+    const validSc = Array.isArray(lesson.successCriteria)
+      ? lesson.successCriteria.map(s => String(s || '').trim()).filter(Boolean)
+      : [];
+    if (validLi.length > 0 || validSc.length > 0) {
+      liscHtml = `
+        <div style="margin-top:0.75rem; padding:0.75rem; background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:var(--radius-sm); display:flex; flex-direction:column; gap:0.65rem;">
+          ${validLi.length > 0 ? `
+            <div>
+              <strong style="color:var(--primary); font-size:0.85rem; display:block; margin-bottom:0.35rem;">🎯 Learning Intentions:</strong>
+              <ul style="margin:0; padding-left:1.25rem; font-size:0.86rem; line-height:1.5; color:var(--text-main);">
+                ${validLi.map(item => `<li style="margin-bottom:0.2rem;">${escapeHtml(item)}</li>`).join('')}
+              </ul>
+            </div>
+          ` : ''}
+          ${validSc.length > 0 ? `
+            <div>
+              <strong style="color:var(--primary); font-size:0.85rem; display:block; margin-bottom:0.35rem;">✅ Success Criteria:</strong>
+              <ul style="margin:0; padding-left:1.25rem; font-size:0.86rem; line-height:1.5; color:var(--text-main);">
+                ${validSc.map(item => `<li style="margin-bottom:0.2rem;">${escapeHtml(item)}</li>`).join('')}
+              </ul>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
     let classworkHtml = '';
     const validClasswork = (lesson.classwork && Array.isArray(lesson.classwork))
       ? lesson.classwork.filter(cw => cw && ((cw.work && cw.work.trim()) || (cw.link && cw.link.trim())))
@@ -2170,6 +2348,7 @@ export const LessonViewer = {
         ${slotMeta}
         <div style="margin-top:0.35rem;">${tagsHtml}</div>
       </div>
+      ${liscHtml}
       ${classworkHtml}
       <div class="lesson-view-content-box" style="margin-top:0.75rem;">
         ${lesson.content ? lesson.content.replace(/\n/g, '<br>') : '<div style="color:var(--text-dim); font-style:italic;">No detailed teaching notes added for this lesson plan. Click "Edit" to add details!</div>'}
@@ -2262,6 +2441,26 @@ export const LessonViewer = {
     text += `Unit: ${lesson.unit || 'General Curriculum'}\n`;
     if (slotInfo) {
       text += `Date/Period: ${slotInfo.termName ? `${slotInfo.termName} - ` : ''}${TermManager.formatDisplayDate(slotInfo.date)}${slotInfo.periodName ? ` (${slotInfo.periodName})` : ''}\n`;
+    }
+
+    const validLi = Array.isArray(lesson.learningIntentions)
+      ? lesson.learningIntentions.map(s => String(s || '').trim()).filter(Boolean)
+      : [];
+    if (validLi.length > 0) {
+      text += `\nLEARNING INTENTIONS:\n`;
+      validLi.forEach(item => {
+        text += `- ${item}\n`;
+      });
+    }
+
+    const validSc = Array.isArray(lesson.successCriteria)
+      ? lesson.successCriteria.map(s => String(s || '').trim()).filter(Boolean)
+      : [];
+    if (validSc.length > 0) {
+      text += `\nSUCCESS CRITERIA:\n`;
+      validSc.forEach(item => {
+        text += `- ${item}\n`;
+      });
     }
 
     const validClasswork = (lesson.classwork && Array.isArray(lesson.classwork))

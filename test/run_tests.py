@@ -252,7 +252,7 @@ def run():
 
     with open('index.html', 'r', encoding='utf-8') as f:
         index_html = f.read()
-    runner.assert_true('btn-toggle-wb-layout' in index_html, 'index.html includes Whiteboard Bubbles/List toggle button')
+    runner.assert_true('btn-toggle-wb-layout' not in index_html, 'index.html removes List/Bubbles toggle button (bubbles-only layout)')
 
     # Test 7: Persistent Storage Layer & Redundancy
     print('\nTest 7: Persistent Storage & Redundancy Layer')
@@ -1576,21 +1576,22 @@ def run():
     runner.assert_true("e.key === 'Escape'" in help_code, "js/help.js binds Escape shortcut to close help")
 
     # -------------------------------------------------------------------------
-    # TEST 32: Collapsible Progress Filter Bar & Compact 2-Row Timer Controls
+    # TEST 32: Top-Bar Progress Filter Dropdown & Compact 2-Row Timer Controls
     # -------------------------------------------------------------------------
-    print("\nTest 32: Collapsible Progress Filter Bar & Compact 2-Row Timer Controls")
-    runner.assert_true('id="btn-wb-collapse-bar"' in idx_html, 'index.html includes #btn-wb-collapse-bar up-arrow button in bottom-right of Progress Filter bar')
-    runner.assert_true('id="btn-wb-expand-bar"' in idx_html, 'index.html includes #btn-wb-expand-bar button to restore hidden Progress Filter bar')
-    runner.assert_true('.whiteboard-bar.collapsed' in main_css, 'css/main.css defines .whiteboard-bar.collapsed rule')
-    runner.assert_true('.wb-bar-collapse-btn' in main_css, 'css/main.css defines .wb-bar-collapse-btn positioned in bottom-right corner')
-    runner.assert_true('.wb-bar-expand-btn' in main_css, 'css/main.css defines .wb-bar-expand-btn pull-down restore tab')
+    print("\nTest 32: Top-Bar Progress Filter Dropdown & Compact 2-Row Timer Controls")
+    runner.assert_true('id="whiteboard-progress-bar"' not in idx_html, 'index.html removes legacy full-width #whiteboard-progress-bar')
+    runner.assert_true('id="wb-progress-dropdown-wrapper"' in idx_html, 'index.html includes top-bar #wb-progress-dropdown-wrapper')
+    runner.assert_true('id="btn-wb-progress-dropdown"' in idx_html, 'index.html includes #btn-wb-progress-dropdown trigger button')
+    runner.assert_true('id="wb-progress-dropdown-menu"' in idx_html, 'index.html includes #wb-progress-dropdown-menu popover')
+    runner.assert_true('id="chk-wb-show-classwork"' in idx_html, 'index.html includes Show Classwork toggle inside Progress Filter dropdown')
+    runner.assert_true('.wb-progress-dropdown-menu' in main_css, 'css/main.css defines .wb-progress-dropdown-menu styles')
     runner.assert_true('.wb-timer-ctrl-item' in main_css, 'css/main.css defines .wb-timer-ctrl-item for compact 2-row timer settings box')
     runner.assert_true('padding-top: 0.25rem' in main_css, 'css/main.css compacts .whiteboard-footer top padding to sit just above speech bubble indicator')
 
     for code, name in [(hw_code, 'js/ui/homeworkUI.js'), (app_code, 'js/app.js')]:
-        runner.assert_true('toggleProgressBar(' in code, f'{name} implements toggleProgressBar method')
-        runner.assert_true('btn-wb-collapse-bar' in code, f'{name} binds click handler for collapsing Progress Filter bar')
-        runner.assert_true('btn-wb-expand-bar' in code, f'{name} binds click handler for expanding Progress Filter bar')
+        runner.assert_true('toggleProgressDropdown(' in code, f'{name} implements toggleProgressDropdown method')
+        runner.assert_true('btn-wb-progress-dropdown' in code, f'{name} binds click handler for top-bar Progress Filter dropdown')
+        runner.assert_true('chk-wb-show-classwork' in code, f'{name} binds change handler for Show Classwork toggle')
 
     # -------------------------------------------------------------------------
     # TEST 33: No Default Blank Textbook Tasks & Blank Task Sanitization
@@ -1684,6 +1685,39 @@ def run():
     runner.assert_true('deletePeriodById(' in st_js, 'js/state.js implements deletePeriodById with orphan cleanup')
     runner.assert_true("'1': 'terms'" in entry_app_js and "viewMap[e.key]" in entry_app_js, 'js/app.js implements global 1-5 view switching keyboard shortcuts')
     runner.assert_true("e.key === 'Escape'" in entry_app_js, 'js/app.js implements global Escape modal/whiteboard closing shortcut')
+
+    # -------------------------------------------------------------------------
+    # TEST 38: Learning Intentions & Success Criteria (LI & SC) & Redesigned Whiteboard Mode
+    # -------------------------------------------------------------------------
+    print("\nTest 38: Learning Intentions & Success Criteria (LI & SC) & Redesigned Whiteboard Mode")
+    runner.assert_true('id="lisc-section-container"' in idx_html, 'index.html includes #lisc-section-container in Lesson Modal')
+    runner.assert_true('id="btn-add-li-row"' in idx_html and 'id="li-inputs-container"' in idx_html, 'index.html includes dynamic Learning Intentions editor')
+    runner.assert_true('id="btn-add-sc-row"' in idx_html and 'id="sc-inputs-container"' in idx_html, 'index.html includes dynamic Success Criteria editor')
+    runner.assert_true('id="sync-opt-lisc"' in idx_html, 'index.html includes LI & SC sync option in Linked Class Sync modal')
+    runner.assert_true('id="export-opt-lisc"' in idx_html, 'index.html includes LI & SC export option in Curriculum Export modal')
+    runner.assert_true('id="btn-toggle-wb-lisc"' in idx_html, 'index.html includes LI & SC toggle button in Whiteboard top bar')
+    runner.assert_true('class="wb-icon-btn" id="btn-toggle-whiteboard-theme"' in idx_html, 'Whiteboard theme toggle is a clean rounded-square icon button')
+    runner.assert_true('class="wb-icon-btn" id="btn-fullscreen-whiteboard"' in idx_html, 'Whiteboard fullscreen toggle is a clean rounded-square icon button')
+    runner.assert_true('Classwork & Homework —' not in hw_code, 'Whiteboard header removes "Classwork & Homework —" prefix, showing just class title')
+    runner.assert_true('layout-list' not in hw_code, 'Whiteboard removes vertical list mode, leaving bubbles-only layout')
+    runner.assert_true('whiteboardShowLiSc: true' in st_js and 'whiteboardShowClasswork: false' in st_js, 'state.js defaults LI & SC ON and Classwork OFF with persistence')
+    runner.assert_true('combinedLearningIntentions' in sched_js and 'combinedSuccessCriteria' in sched_js, 'scheduler.js merges Learning Intentions and Success Criteria when lessons merge')
+    runner.assert_true('.whiteboard-lisc-grid' in main_css and '.whiteboard-lisc-card' in main_css and '.wb-icon-btn' in main_css, 'css/main.css styles side-by-side LI & SC bubble cards and icon buttons')
+
+    # -------------------------------------------------------------------------
+    # TEST 39: Direct Blockout Management in Master Pacing & Affected-Slot Isolation
+    # -------------------------------------------------------------------------
+    print("\nTest 39: Direct Blockout Management in Master Pacing & Affected-Slot Isolation")
+    runner.assert_true('id="btn-master-open-event-modal"' in idx_html, 'index.html includes + Add Blockout Event button in View 4 header')
+    runner.assert_true('id="btn-modal-delete-event"' in idx_html, 'index.html includes Delete Blockout button inside Blockout Event modal')
+    runner.assert_true('btn-day-add-blockout' in master_ui_js, 'masterScheduleUI.js renders + Blockout button on unlocked future day cards')
+    runner.assert_true('btn-slot-remove-blockout' in master_ui_js, 'masterScheduleUI.js renders quick-remove (✕) button on unlocked blockout tiles')
+    runner.assert_true('is-editable-blockout' in master_ui_js, 'masterScheduleUI.js makes unlocked blockout tiles clickable to edit')
+    runner.assert_true('Whole Day Blocked Out' not in master_ui_js and 'TermManager.getBlockoutForDate(dateStr)' not in master_ui_js, 'masterScheduleUI.js removes unscoped empty-day blockout fallback so blockouts only display over affected slots')
+    with open('js/ui/calendarUI.js', 'r', encoding='utf-8') as f:
+        cal_js = f.read()
+    runner.assert_true('deleteEventById(' in cal_js, 'calendarUI.js implements unified deleteEventById method')
+    runner.assert_true('.master-slot-item.blockout' in planner_css and 'body[data-theme="light"] .master-slot-item.blockout' in main_css, 'Light & dark mode CSS styles defined for Master Pacing blockout tiles')
 
     print('\n==================================================')
     print(f'Test Results: {runner.passes} PASSED, {runner.fails} FAILED')

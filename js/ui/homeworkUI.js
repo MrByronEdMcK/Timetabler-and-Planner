@@ -16,21 +16,51 @@ export const HomeworkUI = {
   coveredLessonLimit: null,
   whiteboardFontScale: 1.0,
   isManualFontScale: false,
-  whiteboardLayoutMode: 'bubbles', // 'bubbles' | 'list'
-  isProgressBarCollapsed: false,
+  whiteboardLayoutMode: 'bubbles',
+  isProgressDropdownOpen: false,
 
-  toggleProgressBar(forceCollapsed = null) {
-    this.isProgressBarCollapsed = (forceCollapsed !== null) ? Boolean(forceCollapsed) : !this.isProgressBarCollapsed;
-    const bar = document.getElementById('whiteboard-progress-bar') || document.querySelector('.whiteboard-bar');
-    const expandWrapper = document.getElementById('wb-bar-expand-wrapper');
-    if (bar) {
-      bar.classList.toggle('collapsed', this.isProgressBarCollapsed);
-      bar.style.display = this.isProgressBarCollapsed ? 'none' : '';
+  get showLiSc() {
+    return state.whiteboardShowLiSc;
+  },
+  set showLiSc(val) {
+    state.setWhiteboardShowLiSc(Boolean(val));
+  },
+
+  get showClasswork() {
+    return state.whiteboardShowClasswork;
+  },
+  set showClasswork(val) {
+    state.setWhiteboardShowClasswork(Boolean(val));
+  },
+
+  toggleProgressDropdown(forceOpen = null) {
+    this.isProgressDropdownOpen = (forceOpen !== null) ? Boolean(forceOpen) : !this.isProgressDropdownOpen;
+    const menu = document.getElementById('wb-progress-dropdown-menu');
+    const trigger = document.getElementById('btn-wb-progress-dropdown');
+    if (menu) {
+      menu.classList.toggle('hidden', !this.isProgressDropdownOpen);
     }
-    if (expandWrapper) {
-      expandWrapper.classList.toggle('hidden', !this.isProgressBarCollapsed);
-      expandWrapper.style.display = this.isProgressBarCollapsed ? 'block' : 'none';
+    if (trigger) {
+      trigger.setAttribute('aria-expanded', this.isProgressDropdownOpen ? 'true' : 'false');
+      trigger.classList.toggle('open', this.isProgressDropdownOpen);
     }
+  },
+
+  toggleWhiteboardLiSc() {
+    if (this.coveredLessonLimit === null) return;
+    this.showLiSc = !this.showLiSc;
+    if (!this.isManualFontScale) {
+      this.renderWhiteboardContent();
+    } else {
+      this.renderWhiteboardContent();
+    }
+  },
+
+  setWhiteboardShowClasswork(show) {
+    this.showClasswork = Boolean(show);
+    const chk = document.getElementById('chk-wb-show-classwork');
+    if (chk) chk.checked = this.showClasswork;
+    this.renderWhiteboardContent();
   },
 
   get groupingMode() {
@@ -54,16 +84,6 @@ export const HomeworkUI = {
     this.setGroupingMode(nextMode);
   },
 
-  toggleWhiteboardLayout() {
-    this.whiteboardLayoutMode = (this.whiteboardLayoutMode === 'bubbles') ? 'list' : 'bubbles';
-    const btn = document.getElementById('btn-toggle-wb-layout');
-    if (btn) {
-      btn.innerHTML = (this.whiteboardLayoutMode === 'bubbles') ? 'Bubbles' : 'List';
-      btn.title = (this.whiteboardLayoutMode === 'bubbles') ? 'Switch to Vertical List view' : 'Switch to Bubbled Grid view';
-    }
-    this.renderWhiteboardContent();
-  },
-
   updateWhiteboardFontScale(scale, isManual = true) {
     this.whiteboardFontScale = Math.max(0.7, Math.min(3.0, Math.round(scale * 20) / 20));
     if (isManual) this.isManualFontScale = true;
@@ -81,19 +101,11 @@ export const HomeworkUI = {
   },
 
   calculateAutoFontScale(totalItems, categoryCount = 1) {
-    const isBubbles = (this.whiteboardLayoutMode !== 'list');
-    if (isBubbles) {
-      if (totalItems <= 4) return 1.6;
-      if (totalItems <= 8) return 1.4;
-      if (totalItems <= 14) return 1.25;
-      if (totalItems <= 20) return 1.1;
-      return 1.0;
-    } else {
-      if (totalItems <= 3) return 1.5;
-      if (totalItems <= 6) return 1.3;
-      if (totalItems <= 10) return 1.15;
-      return 1.0;
-    }
+    if (totalItems <= 4) return 1.6;
+    if (totalItems <= 8) return 1.4;
+    if (totalItems <= 14) return 1.25;
+    if (totalItems <= 20) return 1.1;
+    return 1.0;
   },
 
   init() {
@@ -255,6 +267,72 @@ export const HomeworkUI = {
   getFormattedClassworkForLesson(lesson) {
     if (!lesson || !lesson.classwork || !Array.isArray(lesson.classwork)) return [];
     return lesson.classwork.filter(item => item && ((item.work && item.work.trim()) || (item.link && item.link.trim())));
+  },
+
+  getFormattedLiForLesson(lesson) {
+    if (!lesson || !Array.isArray(lesson.learningIntentions)) return [];
+    return lesson.learningIntentions.map(item => (item === null || item === undefined) ? '' : String(item).trim()).filter(Boolean);
+  },
+
+  getFormattedScForLesson(lesson) {
+    if (!lesson || !Array.isArray(lesson.successCriteria)) return [];
+    return lesson.successCriteria.map(item => (item === null || item === undefined) ? '' : String(item).trim()).filter(Boolean);
+  },
+
+  getAutoSelectedLessonLimit(scheduledEntries = null) {
+    const entries = Array.isArray(scheduledEntries) ? scheduledEntries : this.getScheduledLessonsForSelectedWeek();
+    if (!entries || entries.length === 0) return null;
+
+    const now = new Date();
+    const realTodayStr = TermManager.getLocalDateString(now);
+    const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const weekRange = this.getSelectedWeekDateRange();
+
+    const pickForDate = (dateStr, checkClock = false) => {
+      const sameDayIndices = [];
+      entries.forEach((entry, idx) => {
+        if (entry.slot && entry.slot.date === dateStr) {
+          sameDayIndices.push(idx);
+        }
+      });
+
+      if (sameDayIndices.length === 1) {
+        return sameDayIndices[0] + 1;
+      }
+      if (sameDayIndices.length > 1) {
+        if (checkClock) {
+          for (const idx of sameDayIndices) {
+            const period = state.periods.find(p => p.id === entries[idx].slot.periodId);
+            if (period && period.endTime && nowHHMM <= period.endTime) {
+              return idx + 1;
+            }
+          }
+          return sameDayIndices[sameDayIndices.length - 1] + 1;
+        }
+        return sameDayIndices[0] + 1;
+      }
+
+      if (weekRange.startDateStr && weekRange.endDateStr && dateStr >= weekRange.startDateStr && dateStr <= weekRange.endDateStr) {
+        let lastBeforeIdx = -1;
+        entries.forEach((entry, idx) => {
+          if (entry.slot && entry.slot.date <= dateStr) {
+            lastBeforeIdx = idx;
+          }
+        });
+        return lastBeforeIdx >= 0 ? (lastBeforeIdx + 1) : 1;
+      }
+      return null;
+    };
+
+    const realMatch = pickForDate(realTodayStr, true);
+    if (realMatch !== null) return realMatch;
+
+    if (state.currentDate) {
+      const simMatch = pickForDate(state.currentDate, false);
+      if (simMatch !== null) return simMatch;
+    }
+
+    return 1;
   },
 
   isLessonAssessment(lesson) {
@@ -488,9 +566,11 @@ export const HomeworkUI = {
     const backdrop = document.getElementById('modal-whiteboard-backdrop');
     if (!backdrop) return;
 
+    const scheduledEntries = this.getScheduledLessonsForSelectedWeek();
     this.isManualFontScale = false;
-    this.coveredLessonLimit = null;
+    this.coveredLessonLimit = this.getAutoSelectedLessonLimit(scheduledEntries);
     this.hiddenLessonIds = new Set();
+    this.toggleProgressDropdown(false);
     this.renderWhiteboardContent();
     backdrop.classList.add('active');
 
@@ -500,11 +580,90 @@ export const HomeworkUI = {
     }
   },
 
+  buildWhiteboardLiScHTML(activeEntry, lessonNumber) {
+    if (!activeEntry || !activeEntry.lesson) {
+      return { html: '', weightedItemsCount: 0, hasContent: false };
+    }
+
+    const liItems = this.getFormattedLiForLesson(activeEntry.lesson);
+    const scItems = this.getFormattedScForLesson(activeEntry.lesson);
+    if (liItems.length === 0 && scItems.length === 0) {
+      return { html: '', weightedItemsCount: 0, hasContent: false };
+    }
+
+    const days = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+    const dayName = activeEntry.slot ? (days[activeEntry.slot.dayOfWeek] || '') : '';
+    const periodName = activeEntry.slot ? (activeEntry.slot.periodName || '') : '';
+    const slotLabel = [dayName, periodName].filter(Boolean).join(' ');
+    const badgeHtml = `
+      <span class="wb-card-slot-badge" title="${activeEntry.slot ? TermManager.formatDisplayDate(activeEntry.slot.date) : ''}">
+        Lesson ${lessonNumber}${slotLabel ? ` • ${escapeHtml(slotLabel)}` : ''}
+      </span>
+    `;
+
+    let weightedItemsCount = 0;
+    const countWeight = (sentences) => {
+      sentences.forEach(s => {
+        weightedItemsCount += 1 + Math.floor(s.length / 85);
+      });
+    };
+    countWeight(liItems);
+    countWeight(scItems);
+
+    let cardsHtml = '';
+    if (liItems.length > 0) {
+      const itemsHtml = liItems.map(sentence => `
+        <div class="whiteboard-lisc-bubble">
+          <span class="wb-bullet">•</span>
+          <div class="wb-lisc-text">${escapeHtml(sentence)}</div>
+        </div>
+      `).join('');
+
+      cardsHtml += `
+        <div class="whiteboard-card whiteboard-lisc-card wb-li-card">
+          <div class="whiteboard-type-header wb-lisc-header">
+            <span>Learning Intentions</span>
+            ${badgeHtml}
+          </div>
+          <div class="whiteboard-lisc-list">${itemsHtml}</div>
+        </div>
+      `;
+    }
+
+    if (scItems.length > 0) {
+      const itemsHtml = scItems.map(sentence => `
+        <div class="whiteboard-lisc-bubble">
+          <span class="wb-bullet">•</span>
+          <div class="wb-lisc-text">${escapeHtml(sentence)}</div>
+        </div>
+      `).join('');
+
+      cardsHtml += `
+        <div class="whiteboard-card whiteboard-lisc-card wb-sc-card">
+          <div class="whiteboard-type-header wb-lisc-header">
+            <span>Success Criteria</span>
+            ${liItems.length === 0 ? badgeHtml : ''}
+          </div>
+          <div class="whiteboard-lisc-list">${itemsHtml}</div>
+        </div>
+      `;
+    }
+
+    return {
+      html: `<div class="whiteboard-lisc-grid">${cardsHtml}</div>`,
+      weightedItemsCount,
+      hasContent: true
+    };
+  },
+
   renderWhiteboardContent() {
     const titleEl = document.getElementById('whiteboard-modal-title');
     const subtitleEl = document.getElementById('whiteboard-modal-subtitle');
     const progressButtonsContainer = document.getElementById('whiteboard-progress-buttons');
     const progressLabel = document.getElementById('whiteboard-progress-label');
+    const liScBtn = document.getElementById('btn-toggle-wb-lisc');
+    const cwCheckbox = document.getElementById('chk-wb-show-classwork');
+    const wbGroupBtn = document.getElementById('btn-toggle-wb-grouping');
     const bodyEl = document.getElementById('whiteboard-modal-body');
 
     const weekRange = this.getSelectedWeekDateRange();
@@ -512,13 +671,20 @@ export const HomeworkUI = {
     const selectedClass = state.classes.find(c => c.id === this.selectedClassId);
     const selectedClassName = selectedClass ? selectedClass.name : 'Class';
 
-    if (titleEl) titleEl.textContent = `Classwork & Homework — ${selectedClassName}`;
+    if (titleEl) titleEl.textContent = selectedClassName;
     if (subtitleEl) subtitleEl.textContent = weekRange.label;
+    if (cwCheckbox) cwCheckbox.checked = this.showClasswork;
 
     if (scheduledEntries.length === 0) {
       if (progressButtonsContainer) progressButtonsContainer.innerHTML = '';
+      if (progressLabel) progressLabel.textContent = 'No Lessons';
+      if (liScBtn) {
+        liScBtn.disabled = true;
+        liScBtn.classList.remove('active');
+        liScBtn.classList.add('is-muted');
+      }
       if (bodyEl) {
-        bodyEl.innerHTML = `<div style="text-align:center; padding:4rem; font-size:1.5rem; color:#94a3b8;">No scheduled lessons or classwork found for ${escapeHtml(selectedClassName)} this week.</div>`;
+        bodyEl.innerHTML = `<div class="wb-empty-state">No scheduled lessons or classwork found for ${escapeHtml(selectedClassName)} this week.</div>`;
       }
       return;
     }
@@ -530,30 +696,65 @@ export const HomeworkUI = {
     });
 
     const totalLessons = scheduledEntries.length;
-    let visibleEntries = (this.coveredLessonLimit === null)
+    if (this.coveredLessonLimit !== null && (this.coveredLessonLimit < 1 || this.coveredLessonLimit > totalLessons)) {
+      this.coveredLessonLimit = Math.max(1, Math.min(totalLessons, this.coveredLessonLimit));
+    }
+
+    const isAllLessons = (this.coveredLessonLimit === null);
+
+    // Sync LI & SC button state
+    if (liScBtn) {
+      if (isAllLessons) {
+        liScBtn.disabled = true;
+        liScBtn.classList.remove('active');
+        liScBtn.classList.add('is-muted');
+        liScBtn.title = 'Select a specific lesson in Progress Filter to display LI & SC';
+      } else {
+        liScBtn.disabled = false;
+        liScBtn.classList.remove('is-muted');
+        liScBtn.classList.toggle('active', this.showLiSc);
+        liScBtn.title = this.showLiSc
+          ? 'Hide Learning Intentions & Success Criteria'
+          : 'Show Learning Intentions & Success Criteria';
+      }
+    }
+
+    let visibleEntries = isAllLessons
       ? scheduledEntries
       : scheduledEntries.slice(0, this.coveredLessonLimit);
 
     const hiddenCount = scheduledEntries.filter(entry => this.hiddenLessonIds.has(entry.lesson.id)).length;
     visibleEntries = visibleEntries.filter(entry => !this.hiddenLessonIds.has(entry.lesson.id));
 
+    const days = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
     let btnHtml = `
-      <button class="btn ${this.coveredLessonLimit === null ? 'btn-primary' : 'btn-secondary'} btn-sm wb-progress-btn" data-limit="all">
-        All Lessons (${totalLessons}/${totalLessons})
+      <button type="button" class="wb-dropdown-option wb-progress-btn ${isAllLessons ? 'active' : ''}" data-limit="all">
+        <span>All Lessons (${totalLessons}/${totalLessons})</span>
+        ${isAllLessons ? '<span class="wb-opt-check">✓</span>' : ''}
       </button>
     `;
 
     for (let i = 1; i <= totalLessons; i++) {
-      const active = this.coveredLessonLimit === i ? 'btn-primary' : 'btn-secondary';
+      const entry = scheduledEntries[i - 1];
+      const dayName = entry && entry.slot ? (days[entry.slot.dayOfWeek] || '') : '';
+      const periodName = entry && entry.slot ? (entry.slot.periodName || '') : '';
+      const slotMeta = [dayName, periodName].filter(Boolean).join(' ');
+      const isActiveOpt = (this.coveredLessonLimit === i);
       btnHtml += `
-        <button class="btn ${active} btn-sm wb-progress-btn" data-limit="${i}">
-          Up to Lesson ${i}
+        <button type="button" class="wb-dropdown-option wb-progress-btn ${isActiveOpt ? 'active' : ''}" data-limit="${i}">
+          <span class="wb-opt-main">
+            <span>Up to Lesson ${i}</span>
+            ${slotMeta ? `<span class="wb-opt-meta">${escapeHtml(slotMeta)}</span>` : ''}
+          </span>
+          ${isActiveOpt ? '<span class="wb-opt-check">✓</span>' : ''}
         </button>
       `;
     }
-    if (hiddenCount > 0) {
+
+    if (hiddenCount > 0 && this.showClasswork) {
       btnHtml += `
-        <button type="button" class="btn btn-warning btn-sm btn-wb-unhide-all" id="btn-wb-unhide-all" style="font-weight:700;" title="Restore hidden lesson(s)">
+        <div class="wb-dropdown-divider"></div>
+        <button type="button" class="btn btn-warning btn-xs btn-wb-unhide-all" id="btn-wb-unhide-all" style="width:100%; font-weight:700; margin-top:0.2rem;" title="Restore hidden lesson(s)">
           Restore ${hiddenCount} Hidden
         </button>
       `;
@@ -561,77 +762,91 @@ export const HomeworkUI = {
     if (progressButtonsContainer) progressButtonsContainer.innerHTML = btnHtml;
 
     if (progressLabel) {
-      const baseLabel = (this.coveredLessonLimit === null)
-        ? `Showing All ${totalLessons} Lessons`
-        : `Showing Lessons 1 to ${this.coveredLessonLimit} of ${totalLessons}`;
-      progressLabel.textContent = hiddenCount > 0 ? `${baseLabel} (${hiddenCount} Hidden)` : baseLabel;
+      const baseLabel = isAllLessons
+        ? `All Lessons (${totalLessons}/${totalLessons})`
+        : `Up to Lesson ${this.coveredLessonLimit}`;
+      progressLabel.textContent = (hiddenCount > 0 && this.showClasswork) ? `${baseLabel} (${hiddenCount} Hidden)` : baseLabel;
     }
 
-    const wbGroupBtn = document.getElementById('btn-toggle-wb-grouping');
     if (wbGroupBtn) {
       const isLessonGrouping = (this.groupingMode === 'lesson');
       wbGroupBtn.innerHTML = isLessonGrouping ? 'Lesson' : 'Category';
       wbGroupBtn.title = isLessonGrouping ? 'Switch to Category view' : 'Switch to Lesson view';
+      wbGroupBtn.style.opacity = this.showClasswork ? '1' : '0.55';
     }
 
-    // Lesson Grouping Display Mode
-    if (this.groupingMode === 'lesson') {
-      let totalWorkItemsCount = 0;
-      let anyTasksInWeek = false;
-      const isBubbleLayout = (this.whiteboardLayoutMode !== 'list');
-      let wbHtml = `<div class="whiteboard-cards-grid ${isBubbleLayout ? 'layout-bubbles' : 'layout-list'}">`;
+    // 1. Build LI & SC section (shown when a specific lesson is selected AND LI & SC toggle is ON)
+    let liscSectionHtml = '';
+    let liscWeightedCount = 0;
+    let hasLiScContent = false;
 
-      const cardsData = visibleEntries.map(entry => {
-        const { slot, lesson } = entry;
-        const classworkItems = this.getFormattedClassworkForLesson(lesson);
+    if (!isAllLessons && this.showLiSc) {
+      const activeEntry = scheduledEntries[this.coveredLessonLimit - 1];
+      const liscRes = this.buildWhiteboardLiScHTML(activeEntry, this.coveredLessonLimit);
+      liscSectionHtml = liscRes.html;
+      liscWeightedCount = liscRes.weightedItemsCount;
+      hasLiScContent = liscRes.hasContent;
+    }
 
-        const days = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-        const dayName = days[slot.dayOfWeek] || '';
-        const lessonNumber = entry.weekLessonIndex || (scheduledEntries.indexOf(entry) + 1);
-        const lessonDisplayTitle = `Lesson ${lessonNumber}`;
+    // 2. Build Classwork bubbles section (shown when Show Classwork is ON)
+    let classworkSectionHtml = '';
+    let totalWorkItemsCount = 0;
+    let hasClassworkContent = false;
 
-        const lessonGrouped = {};
-        classworkItems.forEach(item => {
-          const typeKey = (item.type || 'General Work').trim();
-          if (!lessonGrouped[typeKey]) lessonGrouped[typeKey] = [];
-          if (item.work && item.work.trim()) {
-            lessonGrouped[typeKey].push({
-              work: item.work.trim(),
-              link: item.link || ''
-            });
-          }
-        });
+    if (this.showClasswork) {
+      if (this.groupingMode === 'lesson') {
+        let anyTasksInWeek = false;
+        let wbHtml = `<div class="whiteboard-cards-grid layout-bubbles">`;
 
-        const catKeys = Object.keys(lessonGrouped);
-        const hasWork = catKeys.length > 0;
-        const isAssessment = this.isLessonAssessment(lesson);
-        const isCompact = !hasWork || isAssessment;
-        const cardClass = `whiteboard-card ${isCompact ? 'wb-card-compact' : ''} ${isAssessment ? 'wb-card-test' : ''} ${!hasWork && !isAssessment ? 'wb-card-no-tasks' : ''}`.trim();
-        let cardBodyHtml = '';
+        const cardsData = visibleEntries.map(entry => {
+          const { slot, lesson } = entry;
+          const classworkItems = this.getFormattedClassworkForLesson(lesson);
 
-        if (!hasWork) {
-          if (!isAssessment) {
-            anyTasksInWeek = true;
-            totalWorkItemsCount += 1;
-            cardBodyHtml = `
-              <div class="wb-compact-badge wb-catchup-badge">Catch Up</div>
-            `;
+          const dayName = days[slot.dayOfWeek] || '';
+          const lessonNumber = entry.weekLessonIndex || (scheduledEntries.indexOf(entry) + 1);
+          const lessonDisplayTitle = `Lesson ${lessonNumber}`;
+
+          const lessonGrouped = {};
+          classworkItems.forEach(item => {
+            const typeKey = (item.type || 'General Work').trim();
+            if (!lessonGrouped[typeKey]) lessonGrouped[typeKey] = [];
+            if (item.work && item.work.trim()) {
+              lessonGrouped[typeKey].push({
+                work: item.work.trim(),
+                link: item.link || ''
+              });
+            }
+          });
+
+          const catKeys = Object.keys(lessonGrouped);
+          const hasWork = catKeys.length > 0;
+          const isAssessment = this.isLessonAssessment(lesson);
+          const isCompact = !hasWork || isAssessment;
+          const cardClass = `whiteboard-card ${isCompact ? 'wb-card-compact' : ''} ${isAssessment ? 'wb-card-test' : ''} ${!hasWork && !isAssessment ? 'wb-card-no-tasks' : ''}`.trim();
+          let cardBodyHtml = '';
+
+          if (!hasWork) {
+            if (!isAssessment) {
+              anyTasksInWeek = true;
+              totalWorkItemsCount += 1;
+              cardBodyHtml = `
+                <div class="wb-compact-badge wb-catchup-badge">Catch Up</div>
+              `;
+            } else {
+              anyTasksInWeek = true;
+              const testTitle = (lesson.title && !lesson.title.toLowerCase().startsWith('lesson')) ? lesson.title : 'Test';
+              cardBodyHtml = `
+                <div class="wb-compact-badge wb-test-badge">${escapeHtml(testTitle)}</div>
+              `;
+            }
           } else {
             anyTasksInWeek = true;
-            const testTitle = (lesson.title && !lesson.title.toLowerCase().startsWith('lesson')) ? lesson.title : 'Test';
-            cardBodyHtml = `
-              <div class="wb-compact-badge wb-test-badge">${escapeHtml(testTitle)}</div>
-            `;
-          }
-        } else {
-          anyTasksInWeek = true;
-          let testHeaderHtml = '';
-          if (isAssessment) {
-            const testTitle = (lesson.title && !lesson.title.toLowerCase().startsWith('lesson')) ? lesson.title : 'Test';
-            testHeaderHtml = `<div class="wb-compact-badge wb-test-badge" style="margin-bottom:calc(0.4rem * var(--wb-font-scale, 1));">${escapeHtml(testTitle)}</div>`;
-          }
+            let testHeaderHtml = '';
+            if (isAssessment) {
+              const testTitle = (lesson.title && !lesson.title.toLowerCase().startsWith('lesson')) ? lesson.title : 'Test';
+              testHeaderHtml = `<div class="wb-compact-badge wb-test-badge" style="margin-bottom:calc(0.4rem * var(--wb-font-scale, 1));">${escapeHtml(testTitle)}</div>`;
+            }
 
-          if (isBubbleLayout) {
             const bubbleGroups = catKeys.map(catKey => {
               const items = lessonGrouped[catKey];
               const structured = this.aggregateTaskObjects(items);
@@ -670,229 +885,162 @@ export const HomeworkUI = {
             }).join('');
 
             cardBodyHtml = `${testHeaderHtml}<div class="whiteboard-items-flow">${bubbleGroups}</div>`;
-          } else {
-            let itemsListHtml = '';
-            catKeys.forEach(catKey => {
-              const items = lessonGrouped[catKey];
-              const structured = this.aggregateTaskObjects(items);
-              totalWorkItemsCount += structured.length;
-
-              structured.forEach(bullet => {
-                let lineContent = '';
-                if (bullet.type === 'chapter') {
-                  const formattedSubItems = bullet.items.map(it => {
-                    if (it.link) {
-                      return `<a href="${escapeHtml(it.link)}" target="_blank" class="wb-link" title="Open link for ${escapeHtml(it.work)}">${escapeHtml(it.work)}</a>`;
-                    }
-                    return `<span>${escapeHtml(it.work)}</span>`;
-                  }).join(', ');
-                  lineContent = `<span>${escapeHtml(bullet.prefix)}${bullet.items.length > 0 ? ': ' : ''}</span>${formattedSubItems}`;
-                } else {
-                  lineContent = bullet.items.map(it => {
-                    if (it.link) {
-                      return `<a href="${escapeHtml(it.link)}" target="_blank" class="wb-link" title="Open link for ${escapeHtml(it.work)}">${escapeHtml(it.work)}</a>`;
-                    }
-                    return `<span>${escapeHtml(it.work)}</span>`;
-                  }).join(', ');
-                }
-
-                itemsListHtml += `
-                  <div class="whiteboard-work-item">
-                    <span class="wb-bullet">•</span>
-                    <div><strong style="color:var(--text-main);">${escapeHtml(catKey)}</strong> - ${lineContent}</div>
-                  </div>
-                `;
-              });
-            });
-
-            cardBodyHtml = `${testHeaderHtml}<div>${itemsListHtml}</div>`;
           }
-        }
 
-        const cardHtml = `
-          <div class="${cardClass}">
-            <button type="button" class="wb-tile-hide-btn" data-lesson-id="${escapeHtml(lesson.id)}" title="Hide this lesson" aria-label="Hide lesson">✕</button>
-            <div class="whiteboard-type-header">
-              <div style="display:flex; align-items:center; gap:0.5rem; white-space:nowrap;" title="${escapeHtml(lesson.title ? lesson.title.trim() : lessonDisplayTitle)}">
-                <span>${lessonDisplayTitle}</span>
-              </div>
-              <div style="display:flex; align-items:center; white-space:nowrap;">
-                <span class="wb-card-slot-badge" title="${TermManager.formatDisplayDate(slot.date)}">
-                  ${dayName} ${escapeHtml(slot.periodName)}
-                </span>
-              </div>
-            </div>
-            ${cardBodyHtml}
-          </div>
-        `;
-
-        return {
-          isCompact,
-          cardHtml
-        };
-      });
-
-      let i = 0;
-      while (i < cardsData.length) {
-        const current = cardsData[i];
-        const next = cardsData[i + 1];
-        if (isBubbleLayout && current.isCompact && next && next.isCompact) {
-          wbHtml += `
-            <div class="wb-compact-stack">
-              ${current.cardHtml}
-              ${next.cardHtml}
-            </div>
-          `;
-          i += 2;
-        } else {
-          wbHtml += current.cardHtml;
-          i += 1;
-        }
-      }
-
-      wbHtml += '</div>';
-
-      if (!anyTasksInWeek && visibleEntries.length > 0 && totalWorkItemsCount === 0) {
-        if (bodyEl) {
-          bodyEl.innerHTML = `<div style="text-align:center; padding:4rem; font-size:1.4rem; color:#94a3b8;">No classwork tasks recorded for ${escapeHtml(selectedClassName)} for the selected lesson(s).</div>`;
-        }
-        return;
-      }
-
-      if (bodyEl) bodyEl.innerHTML = wbHtml;
-
-      if (!this.isManualFontScale) {
-        const autoScale = this.calculateAutoFontScale(totalWorkItemsCount, visibleEntries.length);
-        this.updateWhiteboardFontScale(autoScale, false);
-      } else {
-        this.updateWhiteboardFontScale(this.whiteboardFontScale, true);
-      }
-      return;
-    }
-
-    // Category Grouping Display Mode (Default)
-    const groupedByType = {};
-
-    visibleEntries.forEach(entry => {
-      const items = this.getFormattedClassworkForLesson(entry.lesson);
-      items.forEach(item => {
-        const typeKey = (item.type || 'General Work').trim();
-        if (!groupedByType[typeKey]) groupedByType[typeKey] = [];
-        if (item.work && item.work.trim()) {
-          groupedByType[typeKey].push({
-            work: item.work || '',
-            link: item.link || '',
-            lessonTitle: entry.lesson.title,
-            className: entry.classObj.name
-          });
-        }
-      });
-    });
-
-    const typeKeys = Object.keys(groupedByType);
-
-    if (typeKeys.length === 0) {
-      if (bodyEl) {
-        bodyEl.innerHTML = `<div style="text-align:center; padding:4rem; font-size:1.4rem; color:#94a3b8;">No classwork tasks recorded for ${escapeHtml(selectedClassName)} for the selected lesson(s).</div>`;
-      }
-      return;
-    }
-
-    let totalWorkItemsCount = 0;
-    const isBubbleLayout = (this.whiteboardLayoutMode !== 'list');
-    let wbHtml = `<div class="whiteboard-cards-grid ${isBubbleLayout ? 'layout-bubbles' : 'layout-list'}">`;
-
-    typeKeys.forEach(typeKey => {
-      const items = groupedByType[typeKey];
-      const structured = this.aggregateTaskObjects(items);
-      totalWorkItemsCount += structured.length;
-
-      let itemsContentHtml = '';
-
-      if (isBubbleLayout) {
-        const bubblesHtml = structured.map(bullet => {
-          if (bullet.type === 'chapter') {
-            const chipsHtml = bullet.items.map(it => {
-              if (it.link) {
-                return `<span class="wb-subitem-chip"><a href="${escapeHtml(it.link)}" target="_blank" class="wb-link" title="Open link">${escapeHtml(it.work)}</a></span>`;
-              }
-              return `<span class="wb-subitem-chip">${escapeHtml(it.work)}</span>`;
-            }).join('');
-
-            return `
-              <div class="whiteboard-bubble-group wb-chapter-bubble">
-                <div class="wb-group-prefix wb-chapter-title">${escapeHtml(bullet.prefix)}</div>
-                <div class="wb-chips-row">${chipsHtml}</div>
-              </div>
-            `;
-          } else {
-            const tasksHtml = bullet.items.map(it => {
-              const workContent = it.link
-                ? `<a href="${escapeHtml(it.link)}" target="_blank" class="wb-link" title="Open link">${escapeHtml(it.work)}</a>`
-                : `<span>${escapeHtml(it.work)}</span>`;
-              return `
-                <div class="whiteboard-task-bubble">
-                  <span class="wb-bullet">•</span>
-                  <div>${workContent}</div>
+          const cardHtml = `
+            <div class="${cardClass}">
+              <button type="button" class="wb-tile-hide-btn" data-lesson-id="${escapeHtml(lesson.id)}" title="Hide this lesson" aria-label="Hide lesson">✕</button>
+              <div class="whiteboard-type-header">
+                <div style="display:flex; align-items:center; gap:0.5rem; white-space:nowrap;" title="${escapeHtml(lesson.title ? lesson.title.trim() : lessonDisplayTitle)}">
+                  <span>${lessonDisplayTitle}</span>
                 </div>
-              `;
-            }).join('');
-            return tasksHtml;
-          }
-        }).join('');
-
-        itemsContentHtml = `<div class="whiteboard-items-flow">${bubblesHtml}</div>`;
-      } else {
-        let itemsListHtml = '';
-        structured.forEach(bullet => {
-          let lineContent = '';
-          if (bullet.type === 'chapter') {
-            const formattedSubItems = bullet.items.map(it => {
-              if (it.link) {
-                return `<a href="${escapeHtml(it.link)}" target="_blank" class="wb-link" title="Open link for ${escapeHtml(it.work)}">${escapeHtml(it.work)}</a>`;
-              }
-              return `<span>${escapeHtml(it.work)}</span>`;
-            }).join(', ');
-
-            lineContent = `<span>${escapeHtml(bullet.prefix)}${bullet.items.length > 0 ? ': ' : ''}</span>${formattedSubItems}`;
-          } else {
-            lineContent = bullet.items.map(it => {
-              if (it.link) {
-                return `<a href="${escapeHtml(it.link)}" target="_blank" class="wb-link" title="Open link for ${escapeHtml(it.work)}">${escapeHtml(it.work)}</a>`;
-              }
-              return `<span>${escapeHtml(it.work)}</span>`;
-            }).join(', ');
-          }
-
-          itemsListHtml += `
-            <div class="whiteboard-work-item">
-              <span class="wb-bullet">•</span>
-              <div>${lineContent}</div>
+                <div style="display:flex; align-items:center; white-space:nowrap;">
+                  <span class="wb-card-slot-badge" title="${TermManager.formatDisplayDate(slot.date)}">
+                    ${dayName} ${escapeHtml(slot.periodName)}
+                  </span>
+                </div>
+              </div>
+              ${cardBodyHtml}
             </div>
           `;
+
+          return {
+            isCompact,
+            cardHtml
+          };
         });
 
-        itemsContentHtml = `<div>${itemsListHtml}</div>`;
+        let i = 0;
+        while (i < cardsData.length) {
+          const current = cardsData[i];
+          const next = cardsData[i + 1];
+          if (current.isCompact && next && next.isCompact) {
+            wbHtml += `
+              <div class="wb-compact-stack">
+                ${current.cardHtml}
+                ${next.cardHtml}
+              </div>
+            `;
+            i += 2;
+          } else {
+            wbHtml += current.cardHtml;
+            i += 1;
+          }
+        }
+
+        wbHtml += '</div>';
+
+        if (anyTasksInWeek && cardsData.length > 0) {
+          classworkSectionHtml = wbHtml;
+          hasClassworkContent = true;
+        }
+      } else {
+        // Category Grouping Display Mode (Bubbles only)
+        const groupedByType = {};
+
+        visibleEntries.forEach(entry => {
+          const items = this.getFormattedClassworkForLesson(entry.lesson);
+          items.forEach(item => {
+            const typeKey = (item.type || 'General Work').trim();
+            if (!groupedByType[typeKey]) groupedByType[typeKey] = [];
+            if (item.work && item.work.trim()) {
+              groupedByType[typeKey].push({
+                work: item.work || '',
+                link: item.link || '',
+                lessonTitle: entry.lesson.title,
+                className: entry.classObj.name
+              });
+            }
+          });
+        });
+
+        const typeKeys = Object.keys(groupedByType);
+        if (typeKeys.length > 0) {
+          let wbHtml = `<div class="whiteboard-cards-grid layout-bubbles">`;
+
+          typeKeys.forEach(typeKey => {
+            const items = groupedByType[typeKey];
+            const structured = this.aggregateTaskObjects(items);
+            totalWorkItemsCount += structured.length;
+
+            const bubblesHtml = structured.map(bullet => {
+              if (bullet.type === 'chapter') {
+                const chipsHtml = bullet.items.map(it => {
+                  if (it.link) {
+                    return `<span class="wb-subitem-chip"><a href="${escapeHtml(it.link)}" target="_blank" class="wb-link" title="Open link">${escapeHtml(it.work)}</a></span>`;
+                  }
+                  return `<span class="wb-subitem-chip">${escapeHtml(it.work)}</span>`;
+                }).join('');
+
+                return `
+                  <div class="whiteboard-bubble-group wb-chapter-bubble">
+                    <div class="wb-group-prefix wb-chapter-title">${escapeHtml(bullet.prefix)}</div>
+                    <div class="wb-chips-row">${chipsHtml}</div>
+                  </div>
+                `;
+              } else {
+                const tasksHtml = bullet.items.map(it => {
+                  const workContent = it.link
+                    ? `<a href="${escapeHtml(it.link)}" target="_blank" class="wb-link" title="Open link">${escapeHtml(it.work)}</a>`
+                    : `<span>${escapeHtml(it.work)}</span>`;
+                  return `
+                    <div class="whiteboard-task-bubble">
+                      <span class="wb-bullet">•</span>
+                      <div>${workContent}</div>
+                    </div>
+                  `;
+                }).join('');
+                return tasksHtml;
+              }
+            }).join('');
+
+            const itemsContentHtml = `<div class="whiteboard-items-flow">${bubblesHtml}</div>`;
+
+            wbHtml += `
+              <div class="whiteboard-card">
+                <div class="whiteboard-type-header">
+                  <div style="display:flex; align-items:center; gap:0.5rem;">
+                    <span>${escapeHtml(typeKey)}</span>
+                  </div>
+                </div>
+                ${itemsContentHtml}
+              </div>
+            `;
+          });
+
+          wbHtml += '</div>';
+          classworkSectionHtml = wbHtml;
+          hasClassworkContent = true;
+        }
+      }
+    }
+
+    // 3. Combine sections or render subtle empty state
+    if (!hasLiScContent && !hasClassworkContent) {
+      let emptyMsg = '';
+      if (isAllLessons && !this.showClasswork) {
+        emptyMsg = `Select a specific lesson in the Progress Filter to display Learning Intentions &amp; Success Criteria, or enable "Show Classwork".`;
+      } else if (!this.showLiSc && !this.showClasswork) {
+        emptyMsg = `Both Learning Intentions &amp; Success Criteria and Classwork are currently hidden.`;
+      } else if (!isAllLessons && this.showLiSc && !this.showClasswork) {
+        emptyMsg = `No Learning Intentions or Success Criteria recorded for Lesson ${this.coveredLessonLimit}.`;
+      } else {
+        emptyMsg = `No classwork tasks recorded for ${escapeHtml(selectedClassName)} for the selected lesson(s).`;
       }
 
-      wbHtml += `
-        <div class="whiteboard-card">
-          <div class="whiteboard-type-header">
-            <div style="display:flex; align-items:center; gap:0.5rem;">
-              <span>${escapeHtml(typeKey)}</span>
-            </div>
-          </div>
-          ${itemsContentHtml}
-        </div>
-      `;
-    });
+      if (bodyEl) {
+        bodyEl.innerHTML = `<div class="wb-empty-state">${emptyMsg}</div>`;
+      }
+      return;
+    }
 
-    wbHtml += '</div>';
+    if (bodyEl) {
+      bodyEl.innerHTML = `<div class="whiteboard-content-stack">${liscSectionHtml}${classworkSectionHtml}</div>`;
+    }
 
-    if (bodyEl) bodyEl.innerHTML = wbHtml;
-
+    const combinedItemsForScale = totalWorkItemsCount + liscWeightedCount;
     if (!this.isManualFontScale) {
-      const autoScale = this.calculateAutoFontScale(totalWorkItemsCount, typeKeys.length);
+      const autoScale = this.calculateAutoFontScale(Math.max(1, combinedItemsForScale));
       this.updateWhiteboardFontScale(autoScale, false);
     } else {
       this.updateWhiteboardFontScale(this.whiteboardFontScale, true);
@@ -1343,9 +1491,17 @@ export const HomeworkUI = {
         return;
       }
 
-      if (e.target.id === 'btn-toggle-wb-layout' || e.target.closest('#btn-toggle-wb-layout')) {
-        this.toggleWhiteboardLayout();
+      if (e.target.id === 'btn-toggle-wb-lisc' || e.target.closest('#btn-toggle-wb-lisc')) {
+        this.toggleWhiteboardLiSc();
         return;
+      }
+      if (e.target.id === 'btn-wb-progress-dropdown' || e.target.closest('#btn-wb-progress-dropdown')) {
+        e.stopPropagation();
+        this.toggleProgressDropdown();
+        return;
+      }
+      if (!e.target.closest('#wb-progress-dropdown-wrapper') && this.isProgressDropdownOpen) {
+        this.toggleProgressDropdown(false);
       }
       if (e.target.id === 'btn-toggle-wb-grouping' || e.target.closest('#btn-toggle-wb-grouping')) {
         this.toggleGroupingMode();
@@ -1362,14 +1518,6 @@ export const HomeworkUI = {
       if (e.target.id === 'btn-wb-zoom-auto' || e.target.closest('#btn-wb-zoom-auto')) {
         this.isManualFontScale = false;
         this.renderWhiteboardContent();
-        return;
-      }
-      if (e.target.id === 'btn-wb-collapse-bar' || e.target.closest('#btn-wb-collapse-bar')) {
-        this.toggleProgressBar(true);
-        return;
-      }
-      if (e.target.id === 'btn-wb-expand-bar' || e.target.closest('#btn-wb-expand-bar')) {
-        this.toggleProgressBar(false);
         return;
       }
       if (e.target.closest('#btn-hw-group-category')) {
@@ -1473,6 +1621,7 @@ export const HomeworkUI = {
         if (limitVal === 'all' && this.hiddenLessonIds) {
           this.hiddenLessonIds.clear();
         }
+        this.toggleProgressDropdown(false);
         this.renderWhiteboardContent();
         return;
       }
@@ -1566,11 +1715,31 @@ export const HomeworkUI = {
       });
     }
 
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'chk-wb-show-classwork') {
+        this.setWhiteboardShowClasswork(e.target.checked);
+      }
+    });
+
+    const syncFullscreenIcon = () => {
+      const btn = document.getElementById('btn-fullscreen-whiteboard');
+      if (!btn) return;
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      btn.innerHTML = isFs
+        ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path></svg>'
+        : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>';
+      btn.title = isFs ? 'Exit Fullscreen Mode' : 'Toggle Fullscreen Mode';
+      btn.setAttribute('aria-label', btn.title);
+    };
+
+    document.addEventListener('fullscreenchange', syncFullscreenIcon);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenIcon);
+
     const fsBtn = document.getElementById('btn-fullscreen-whiteboard');
     if (fsBtn) {
       fsBtn.addEventListener('click', () => {
         const backdrop = document.getElementById('modal-whiteboard-backdrop');
-        if (!document.fullscreenElement) {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
           if (backdrop.requestFullscreen) backdrop.requestFullscreen();
           else if (backdrop.webkitRequestFullscreen) backdrop.webkitRequestFullscreen();
         } else {

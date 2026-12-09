@@ -6,6 +6,7 @@ import { state, getClassCellStyles, escapeHtml } from '../state.js';
 import { Scheduler } from '../scheduler.js';
 import { TermManager } from '../termManager.js';
 import { ConflictModal } from './conflictModal.js';
+import { CalendarUI } from './calendarUI.js';
 
 function triggerRefresh(force = false, isScheduleEdit = true) {
   if (typeof window !== 'undefined' && typeof window.refreshAllViews === 'function') {
@@ -101,6 +102,35 @@ export const MasterScheduleUI = {
     };
     state.data.masterCalendarRangeMode = this.rangeMode;
     state.saveState();
+  },
+
+  getFirstUnlockedDateStr() {
+    const lockDate = TermManager.parseLocalDate(state.currentDate);
+    if (!lockDate) return '';
+    lockDate.setDate(lockDate.getDate() + 1);
+    return TermManager.formatLocalDate(lockDate);
+  },
+
+  getDefaultFutureBlockoutDate() {
+    const minUnlocked = this.getFirstUnlockedDateStr();
+    const activeRange = this.getActiveTermWeeksInRange();
+    for (const { term, weekNum } of activeRange) {
+      const termStart = TermManager.parseLocalDate(term.startDate);
+      if (!termStart) continue;
+      const weekStartDate = new Date(termStart);
+      weekStartDate.setDate(weekStartDate.getDate() + (weekNum - 1) * 7);
+      const dayOfWeek = weekStartDate.getDay();
+      const diffToMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
+      for (let idx = 0; idx < 5; idx++) {
+        const d = new Date(weekStartDate);
+        d.setDate(d.getDate() + diffToMon + idx);
+        const dStr = TermManager.formatLocalDate(d);
+        if (!minUnlocked || dStr >= minUnlocked) {
+          return dStr;
+        }
+      }
+    }
+    return minUnlocked || '';
   },
 
   _cachedTermWeeks: null,
@@ -444,17 +474,7 @@ export const MasterScheduleUI = {
 
         let slotsHtml = '';
         if (daySlots.length === 0) {
-          const dayBlockout = TermManager.getBlockoutForDate(dateStr);
-          if (dayBlockout) {
-            slotsHtml = `
-              <div class="master-slot-item blockout">
-                <strong>🚫 ${escapeHtml(dayBlockout.title)}</strong>
-                <div style="font-size:0.72rem;">Whole Day Blocked Out</div>
-              </div>
-            `;
-          } else {
-            slotsHtml = `<div style="font-size:0.78rem; color:var(--text-dim); font-style:italic; padding:0.5rem 0;">No classes scheduled</div>`;
-          }
+          slotsHtml = `<div style="font-size:0.78rem; color:var(--text-dim); font-style:italic; padding:0.5rem 0;">No classes scheduled</div>`;
         } else {
           daySlots.forEach(s => {
             const classObj = s.assignedClass;
@@ -462,8 +482,16 @@ export const MasterScheduleUI = {
 
             if (blockout) {
               slotsHtml += `
-                <div class="master-slot-item blockout">
-                  <strong>🚫 ${escapeHtml(blockout.title)}</strong>
+                <div class="master-slot-item blockout ${!isPast ? 'is-editable-blockout' : 'is-locked-blockout'}"
+                     data-event-id="${escapeHtml(blockout.id)}"
+                     data-class-id="${escapeHtml(classObj.id)}"
+                     data-date="${escapeHtml(s.date)}"
+                     data-period="${escapeHtml(s.periodId)}"
+                     title="${!isPast ? `Click to edit blockout event (${escapeHtml(blockout.title)})` : `Locked past blockout (${escapeHtml(blockout.title)})`}">
+                  <div class="master-blockout-header">
+                    <strong>🚫 ${escapeHtml(blockout.title)}</strong>
+                    ${!isPast ? `<button type="button" class="btn-slot-remove-blockout" data-event-id="${escapeHtml(blockout.id)}" data-date="${escapeHtml(s.date)}" title="Remove blockout event (${escapeHtml(blockout.title)})" aria-label="Remove blockout">✕</button>` : ''}
+                  </div>
                   <div style="font-size:0.72rem;">${escapeHtml(s.periodName)} (${escapeHtml(s.timeFormatted)}) • ${escapeHtml(classObj.name)}</div>
                 </div>
               `;
@@ -538,10 +566,15 @@ export const MasterScheduleUI = {
         }
 
         gridHtml += `
-          <div class="master-day-card ${isPast ? 'is-past' : ''}">
+          <div class="master-day-card ${isPast ? 'is-past' : ''}" data-date="${escapeHtml(dateStr)}">
             <div class="master-day-header">
-              <div class="master-day-name">${dayName} ${isPast ? '🔒' : ''}</div>
-              <div class="master-day-date">${TermManager.formatDisplayDate(dateStr)}</div>
+              <div class="master-day-header-row">
+                <div>
+                  <div class="master-day-name">${dayName} ${isPast ? '🔒' : ''}</div>
+                  <div class="master-day-date">${TermManager.formatDisplayDate(dateStr)}</div>
+                </div>
+                ${!isPast ? `<button type="button" class="btn btn-secondary btn-xs btn-day-add-blockout" data-date="${escapeHtml(dateStr)}" title="Add blockout on ${TermManager.formatDisplayDate(dateStr)}">+ Blockout</button>` : ''}
+              </div>
             </div>
             <div class="master-slot-list">
               ${slotsHtml}
@@ -564,6 +597,48 @@ export const MasterScheduleUI = {
     container._hasFloatListener = true;
 
     container.addEventListener('click', (e) => {
+      const addDayBlockoutBtn = e.target.closest('.btn-day-add-blockout');
+      if (addDayBlockoutBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const dateStr = addDayBlockoutBtn.getAttribute('data-date');
+        if (!dateStr || dateStr <= state.currentDate) return;
+        CalendarUI.openAddEventModal({
+          defaultDate: dateStr,
+          defaultClassIds: [...this.selectedClassIds],
+          minDate: this.getFirstUnlockedDateStr()
+        });
+        return;
+      }
+
+      const removeBlockoutBtn = e.target.closest('.btn-slot-remove-blockout');
+      if (removeBlockoutBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const eventId = removeBlockoutBtn.getAttribute('data-event-id');
+        const dateStr = removeBlockoutBtn.getAttribute('data-date');
+        if (dateStr && dateStr <= state.currentDate) return;
+        if (eventId) {
+          CalendarUI.deleteEventById(eventId);
+        }
+        return;
+      }
+
+      const editableBlockoutTile = e.target.closest('.master-slot-item.blockout.is-editable-blockout');
+      if (editableBlockoutTile && !e.target.closest('button')) {
+        e.preventDefault();
+        e.stopPropagation();
+        const eventId = editableBlockoutTile.getAttribute('data-event-id');
+        const dateStr = editableBlockoutTile.getAttribute('data-date');
+        if (dateStr && dateStr <= state.currentDate) return;
+        if (eventId) {
+          CalendarUI.openEditEventModal(eventId, {
+            minDate: this.getFirstUnlockedDateStr()
+          });
+        }
+        return;
+      }
+
       const shiftRevisionBtn = e.target.closest('.btn-shift-slot-revision');
       if (shiftRevisionBtn) {
         e.preventDefault();
@@ -859,6 +934,14 @@ export const MasterScheduleUI = {
     });
 
     document.addEventListener('click', (e) => {
+      if (e.target.id === 'btn-master-open-event-modal' || e.target.closest('#btn-master-open-event-modal')) {
+        CalendarUI.openAddEventModal({
+          defaultDate: this.getDefaultFutureBlockoutDate(),
+          defaultClassIds: [...this.selectedClassIds],
+          minDate: this.getFirstUnlockedDateStr()
+        });
+        return;
+      }
       if (e.target.classList.contains('btn-resolve-conflict')) {
         const classId = e.target.getAttribute('data-class');
         ConflictModal.open(classId);

@@ -213,6 +213,7 @@
           <div class="card-title">
             <span>Annual Master Pacing Calendar Matrix</span>
           </div>
+          <button class="btn btn-primary btn-sm" id="btn-master-open-event-modal">+ Add Blockout Event</button>
         </div>
 
         <!-- Quick Switch Nav Bar (Class Filter, Term Switch, Week Switch) -->
@@ -365,7 +366,8 @@
             <option value="p5">Period 5</option>
           </select>
         </div>
-        <div style="display:flex; justify-content:flex-end; gap:0.75rem; margin-top:1.5rem;">
+        <div style="display:flex; justify-content:flex-end; align-items:center; gap:0.75rem; margin-top:1.5rem; flex-wrap:wrap;">
+          <button type="button" class="btn btn-danger" id="btn-modal-delete-event" style="display:none; margin-right:auto;">🗑️ Delete Blockout</button>
           <button type="button" class="btn btn-secondary modal-close">Cancel</button>
           <button type="submit" class="btn btn-primary" id="btn-submit-event">Save Event</button>
         </div>
@@ -455,7 +457,31 @@
           </div>
         </div>
 
-        <div class="form-group classwork-section-container" style="margin-top:1.25rem;">
+        <div class="form-group classwork-section-container" id="lisc-section-container" style="margin-top:1.25rem;">
+          <div style="display:flex; flex-direction:column; gap:0.85rem;">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem;">
+                <label class="form-label" style="margin:0; font-weight:700; color:var(--primary);">🎯 Learning Intentions</label>
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-add-li-row">+ Add Intention</button>
+              </div>
+              <div id="li-inputs-container" style="display:flex; flex-direction:column; gap:0.45rem;">
+                <!-- Rendered dynamically -->
+              </div>
+            </div>
+
+            <div style="border-top:1px solid var(--border-color); padding-top:0.75rem;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem;">
+                <label class="form-label" style="margin:0; font-weight:700; color:var(--primary);">✅ Success Criteria</label>
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-add-sc-row">+ Add Criteria</button>
+              </div>
+              <div id="sc-inputs-container" style="display:flex; flex-direction:column; gap:0.45rem;">
+                <!-- Rendered dynamically -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group classwork-section-container" style="margin-top:1rem;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
             <label class="form-label" style="margin:0; font-weight:700; color:var(--primary);">📚 Classwork & Homework Tasks (3 Fields)</label>
             <button type="button" class="btn btn-secondary btn-xs" id="btn-add-classwork-row">+ Add Item</button>
@@ -555,6 +581,10 @@
             <span>📖 Lesson Titles & Units</span>
           </label>
           <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.85rem; font-weight:700; cursor:pointer;">
+            <input type="checkbox" id="sync-opt-lisc" checked>
+            <span>🎯 Learning Intentions &amp; Success Criteria</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.85rem; font-weight:700; cursor:pointer;">
             <input type="checkbox" id="sync-opt-content" checked>
             <span>📝 Teaching Notes & Content</span>
           </label>
@@ -622,6 +652,10 @@
             <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.84rem; cursor:pointer; margin:0;">
               <input type="checkbox" id="export-opt-classwork" checked>
               <span>📚 Homework & Classwork Tasks (Types, Questions & Material Links)</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.84rem; cursor:pointer; margin:0;">
+              <input type="checkbox" id="export-opt-lisc" checked>
+              <span>🎯 Learning Intentions &amp; Success Criteria</span>
             </label>
             <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.84rem; cursor:pointer; margin:0;">
               <input type="checkbox" id="export-opt-content" checked>
@@ -805,11 +839,11 @@
       <div class="modal-header whiteboard-header">
         <div style="display:flex; align-items:center; gap:0.75rem;">
           <div>
-            <div class="modal-title whiteboard-title" id="whiteboard-modal-title">Classwork & Homework — Whiteboard Display</div>
+            <div class="modal-title whiteboard-title" id="whiteboard-modal-title">Whiteboard Display</div>
             <div id="whiteboard-modal-subtitle" class="whiteboard-subtitle">Student Projector View</div>
           </div>
         </div>
-        <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+        <div class="whiteboard-top-controls" style="display:flex; gap:0.55rem; align-items:center; flex-wrap:wrap;">
           <div style="display:flex; align-items:center; gap:0.25rem; background:var(--bg-subtle); padding:0.2rem 0.5rem; border-radius:8px; border:1px solid var(--border-color);">
             <span style="font-size:0.78rem; font-weight:700; color:var(--text-muted); margin-right:0.2rem;">Text Size:</span>
             <button type="button" class="btn btn-secondary btn-xs" id="btn-wb-zoom-out" title="Decrease font size">A-</button>
@@ -817,31 +851,41 @@
             <button type="button" class="btn btn-secondary btn-xs" id="btn-wb-zoom-in" title="Increase font size">A+</button>
             <button type="button" class="btn btn-secondary btn-xs" id="btn-wb-zoom-auto" title="Auto-fit font size to fill screen height">Auto Fit</button>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-wb-grouping" title="Toggle between Category and Lesson view">Category</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-wb-layout" title="Toggle between Bubbled Cards/Pills and Vertical List layout">Bubbles</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-whiteboard-theme" title="Toggle Light/Dark Theme">🌙 Dark</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-fullscreen-whiteboard" title="Toggle True Fullscreen Mode">Fullscreen</button>
-          <button class="modal-close" style="font-size: 2.2rem; line-height: 1;">&times;</button>
-        </div>
-      </div>
 
-      <!-- Whiteboard Lesson Progress Selector -->
-      <div class="whiteboard-bar" id="whiteboard-progress-bar">
-        <div style="display:flex; align-items:center; gap:0.75rem;">
-          <span class="whiteboard-bar-title">Progress Filter (Lessons Taught):</span>
-          <span id="whiteboard-progress-label" class="whiteboard-bar-label">All Lessons</span>
+          <!-- Toggle Learning Intentions & Success Criteria -->
+          <button type="button" class="btn btn-secondary btn-sm wb-lisc-toggle-btn" id="btn-toggle-wb-lisc" title="Show or hide Learning Intentions &amp; Success Criteria">LI &amp; SC</button>
+
+          <!-- Top-Bar Progress Filter Dropdown Menu -->
+          <div class="wb-progress-dropdown-wrapper" id="wb-progress-dropdown-wrapper">
+            <button type="button" class="btn btn-secondary btn-sm wb-progress-trigger-btn" id="btn-wb-progress-dropdown" aria-haspopup="true" aria-expanded="false" title="Progress Filter &amp; Classwork Visibility">
+              <span id="whiteboard-progress-label">Lesson 1</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="margin-left:0.25rem; flex-shrink:0;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+            <div class="wb-progress-dropdown-menu hidden" id="wb-progress-dropdown-menu">
+              <div class="wb-dropdown-section-header">Display</div>
+              <label class="wb-dropdown-toggle-row" for="chk-wb-show-classwork">
+                <span>Show Classwork</span>
+                <input type="checkbox" id="chk-wb-show-classwork">
+              </label>
+              <div class="wb-dropdown-divider"></div>
+              <div class="wb-dropdown-section-header">Progress Filter (Lessons Taught)</div>
+              <div id="whiteboard-progress-buttons" class="wb-dropdown-options-list">
+                <!-- Rendered dynamically -->
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-wb-grouping" title="Toggle between Category and Lesson view">Category</button>
+
+          <!-- Clean Rounded-Square Icon Buttons -->
+          <button type="button" class="wb-icon-btn" id="btn-toggle-whiteboard-theme" title="Toggle Light/Dark Theme" aria-label="Toggle Light/Dark Theme">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          </button>
+          <button type="button" class="wb-icon-btn" id="btn-fullscreen-whiteboard" title="Toggle Fullscreen Mode" aria-label="Toggle Fullscreen Mode">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+          </button>
+          <button class="modal-close" title="Close Whiteboard" aria-label="Close Whiteboard" style="font-size: 2rem; line-height: 1;">&times;</button>
         </div>
-        <div id="whiteboard-progress-buttons" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-          <!-- Rendered dynamically -->
-        </div>
-        <button type="button" class="wb-bar-collapse-btn" id="btn-wb-collapse-bar" title="Hide Progress Filter" aria-label="Hide Progress Filter">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
-        </button>
-      </div>
-      <div class="wb-bar-expand-wrapper hidden" id="wb-bar-expand-wrapper" style="display:none;">
-        <button type="button" class="wb-bar-expand-btn" id="btn-wb-expand-bar" title="Show Progress Filter" aria-label="Show Progress Filter">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-        </button>
       </div>
 
       <!-- Whiteboard Presentation Body -->

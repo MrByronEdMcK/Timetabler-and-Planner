@@ -408,6 +408,33 @@
   margin-bottom: 0.75rem;
 }
 
+.master-day-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.btn-day-add-blockout {
+  font-size: 0.7rem !important;
+  padding: 0.16rem 0.48rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+  opacity: 0.75;
+  transition: opacity var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.master-day-card:hover .btn-day-add-blockout,
+.btn-day-add-blockout:focus {
+  opacity: 1;
+}
+
+.btn-day-add-blockout:hover {
+  border-color: var(--danger, #b83a3a) !important;
+  color: var(--danger, #b83a3a) !important;
+}
+
 .master-day-name {
   font-family: var(--font-display);
   font-weight: 700;
@@ -437,6 +464,60 @@
   transition: all 0.2s ease;
   box-shadow: var(--shadow-sm);
   color: var(--text-main);
+}
+
+.master-slot-item.blockout {
+  background: var(--danger-light, rgba(239, 68, 68, 0.1)) !important;
+  border: 1px solid rgba(184, 58, 58, 0.28) !important;
+  border-left: 4px solid var(--danger, #b83a3a) !important;
+  color: var(--danger-text, var(--text-main));
+  margin-bottom: 0.4rem;
+}
+
+[data-theme="dark"] .master-slot-item.blockout {
+  background: rgba(239, 68, 68, 0.14) !important;
+  border-color: rgba(248, 113, 113, 0.35) !important;
+  border-left-color: #ef4444 !important;
+  color: #fecaca;
+}
+
+.master-slot-item.blockout.is-editable-blockout {
+  cursor: pointer;
+}
+
+.master-slot-item.blockout.is-editable-blockout:hover {
+  border-color: var(--danger, #b83a3a) !important;
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.master-blockout-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-bottom: 0.15rem;
+}
+
+.btn-slot-remove-blockout {
+  background: transparent;
+  border: 1px solid transparent;
+  color: inherit;
+  opacity: 0.65;
+  cursor: pointer;
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0.12rem 0.32rem;
+  border-radius: 4px;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.btn-slot-remove-blockout:hover {
+  opacity: 1;
+  background: rgba(184, 58, 58, 0.16);
+  border-color: rgba(184, 58, 58, 0.35);
 }
 
 .master-slot-item.is-merged {

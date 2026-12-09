@@ -51,6 +51,7 @@
           <li><strong>All Day vs Specific Periods:</strong> Block out an entire day (e.g. Swimming Carnival, Public Holiday) or target individual periods (e.g. Period 1 Assembly only).</li>
           <li><strong>Multi-Day Events:</strong> Select an End Date to span a multi-day school camp, exam block, or excursion across consecutive days.</li>
           <li><strong>Affected Classes:</strong> Target a blockout to specific classes (e.g. Year 10 Camp only affects Year 10) or all classes schoolwide.</li>
+          <li><strong>Add &amp; Edit Directly in Master Pacing:</strong> In View 4 (Master Pacing &amp; Calendar), click <strong>+ Add Blockout Event</strong> in the header or <strong>+ Blockout</strong> on any unlocked future day card to pre-fill that date and active class filter. Click any future blocked slot to edit it or click <strong>✕</strong> to remove it.</li>
           <li><strong>Automatic Shift:</strong> Lessons scheduled on blocked slots are pushed forward to the next available teaching slot so no curriculum sequence is lost.</li>
         </ul>
       `
@@ -227,16 +228,16 @@
       cat: 'homework',
       title: '🖥️ Whiteboard Display Mode (Interactive Projection)',
       icon: '🖥️',
-      keywords: 'whiteboard display mode interactive projector fullscreen auto-fit font hide tile timer compact stack',
-      summary: 'Full-screen projection display for interactive classroom whiteboards with font auto-fit, tile hiding, and lesson timer.',
+      keywords: 'whiteboard display mode interactive projector fullscreen auto-fit font hide tile timer compact stack learning intentions success criteria li sc progress filter',
+      summary: 'Full-screen projection display for interactive classroom whiteboards with Learning Intentions & Success Criteria, Progress Filter dropdown, font auto-fit, and lesson timer.',
       details: `
         <p>Click "Whiteboard Display Mode" in View 5 to launch a clean, student-facing interface designed specifically for classroom projectors and interactive panels.</p>
         <ul>
-          <li><strong>Category vs Lesson Mode:</strong> Group classwork by task category (e.g. Textbook, Worksheets) or by sequential lesson period. Catch Up is automatically excluded from Category mode as it is not a homework task.</li>
-          <li><strong>Compact Tile Stacking:</strong> Lessons without homework tasks (e.g. Catch Up, Tests) are rendered in half-height compact cards and stacked vertically in pairs (e.g. Lesson 1 over Lesson 2) to save screen space.</li>
-          <li><strong>Hide Lesson Tiles (✕):</strong> Click the ✕ button in the top right of any tile to hide it from students. Other tiles retain their exact lesson numbering without re-indexing. An "Unhide All" button restores all hidden tiles.</li>
-          <li><strong>Auto-Fit & Font Zoom:</strong> "Auto Fit" automatically scales the typography to fill the whiteboard perfectly, with manual A+ and A- buttons for custom adjustment.</li>
-          <li><strong>Whiteboard Themes:</strong> Toggle between crisp Light Mode and high-contrast Dark Mode.</li>
+          <li><strong>Learning Intentions &amp; Success Criteria (LI &amp; SC):</strong> Displays side-by-side LI &amp; SC bubble cards at the top of the screen for the active lesson selected in the Progress Filter (hidden when "All Lessons" is selected). Toggle visibility anytime via the <strong>LI &amp; SC</strong> button in the top bar.</li>
+          <li><strong>Top-Bar Progress Filter &amp; Classwork Toggle:</strong> Use the Progress Filter dropdown menu in the top bar to select up to which lesson has been taught and toggle <strong>Show Classwork</strong> on or off. Settings persist across sessions.</li>
+          <li><strong>Category vs Lesson Mode:</strong> When Classwork is shown, group bubbles by task category (e.g. Textbook, Worksheets) or by sequential lesson period.</li>
+          <li><strong>Compact Tile Stacking &amp; Hide Tiles (✕):</strong> Lessons without homework tasks (e.g. Catch Up, Tests) stack cleanly in compact cards, and clicking ✕ hides individual lesson tiles without re-indexing lesson numbers.</li>
+          <li><strong>Auto-Fit, Theme &amp; Fullscreen Icons:</strong> "Auto Fit" scales typography automatically, alongside compact icon buttons for Light/Dark theme and Fullscreen mode.</li>
         </ul>
       `
     },

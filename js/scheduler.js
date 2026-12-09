@@ -77,6 +77,22 @@ export const Scheduler = {
     const cw2 = Array.isArray(l2.classwork) ? JSON.parse(JSON.stringify(l2.classwork)) : [];
     const combinedClasswork = [...cw1, ...cw2];
 
+    const mergeSentenceLists = (arr1, arr2) => {
+      const merged = [];
+      const seen = new Set();
+      [...(Array.isArray(arr1) ? arr1 : []), ...(Array.isArray(arr2) ? arr2 : [])].forEach(item => {
+        const text = (item === null || item === undefined) ? '' : String(item).trim();
+        if (text && !seen.has(text)) {
+          seen.add(text);
+          merged.push(text);
+        }
+      });
+      return merged;
+    };
+
+    const combinedLearningIntentions = mergeSentenceLists(l1.learningIntentions, l2.learningIntentions);
+    const combinedSuccessCriteria = mergeSentenceLists(l1.successCriteria, l2.successCriteria);
+
     const notes1 = (l1.content && l1.content.trim()) ? l1.content.trim() : '(No teaching notes)';
     const notes2 = (l2.content && l2.content.trim()) ? l2.content.trim() : '(No teaching notes)';
     const combinedContent = `=== 1. ${l1.title} ===\n${notes1}\n\n=== 2. ${l2.title} ===\n${notes2}`;
@@ -90,6 +106,8 @@ export const Scheduler = {
       isRevision: Boolean(l1.isRevision && l2.isRevision),
       mergedLessonIds: [l1.id, l2.id],
       mergedTitles: [l1.title, l2.title],
+      learningIntentions: combinedLearningIntentions,
+      successCriteria: combinedSuccessCriteria,
       classwork: combinedClasswork,
       content: combinedContent
     };

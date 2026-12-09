@@ -82,6 +82,13 @@ export const DEFAULT_LESSON_PLANS = {
       title: 'Intro to Linear Equations',
       unit: 'Unit 1: Algebra',
       isRevision: false,
+      learningIntentions: [
+        'Understand what a linear equation represents and identify pronumerals, coefficients, and constants.'
+      ],
+      successCriteria: [
+        'I can identify the parts of an algebraic equation.',
+        'I can verify whether a given value is a solution by substitution.'
+      ],
       classwork: [
         { type: 'Notes', work: '7A Summary, Page 7', link: '' },
         { type: 'Textbook', work: '7A Q1, Q3, Q5', link: 'https://education.vic.gov.au' }
@@ -92,6 +99,12 @@ export const DEFAULT_LESSON_PLANS = {
       title: 'Solving 1-Step Equations',
       unit: 'Unit 1: Algebra',
       isRevision: false,
+      learningIntentions: [
+        'Apply inverse operations to solve one-step linear equations.'
+      ],
+      successCriteria: [
+        'I can perform the same inverse operation on both sides of an equation to isolate the unknown.'
+      ],
       classwork: [
         { type: 'Notes', work: '7B Notes', link: '' },
         { type: 'Textbook', work: '7B(All)', link: '' },
@@ -103,6 +116,12 @@ export const DEFAULT_LESSON_PLANS = {
       title: 'Solving 2-Step Equations',
       unit: 'Unit 1: Algebra',
       isRevision: false,
+      learningIntentions: [
+        'Solve two-step linear equations systematically using inverse operations in reverse order.'
+      ],
+      successCriteria: [
+        'I can show clear line-by-line working to solve two-step equations and check my solution.'
+      ],
       classwork: [
         { type: 'Notes', work: '7C Notes', link: '' },
         { type: 'Textbook', work: '7C(2, 4-7, Q8(half), 9, 10)', link: '' },
@@ -266,7 +285,8 @@ export function sanitizeLessonPlans(lessonPlans) {
     const lessons = lessonPlans[classId];
     if (Array.isArray(lessons)) {
       lessons.forEach(lesson => {
-        if (lesson && Array.isArray(lesson.classwork)) {
+        if (!lesson) return;
+        if (Array.isArray(lesson.classwork)) {
           const origLen = lesson.classwork.length;
           lesson.classwork = lesson.classwork.filter(cw => {
             if (!cw || typeof cw !== 'object') return false;
@@ -275,6 +295,20 @@ export function sanitizeLessonPlans(lessonPlans) {
             return Boolean(w || l);
           });
           if (lesson.classwork.length !== origLen) cleaned = true;
+        }
+        if (Array.isArray(lesson.learningIntentions)) {
+          const origLen = lesson.learningIntentions.length;
+          lesson.learningIntentions = lesson.learningIntentions
+            .map(item => (item === null || item === undefined) ? '' : String(item).trim())
+            .filter(Boolean);
+          if (lesson.learningIntentions.length !== origLen) cleaned = true;
+        }
+        if (Array.isArray(lesson.successCriteria)) {
+          const origLen = lesson.successCriteria.length;
+          lesson.successCriteria = lesson.successCriteria
+            .map(item => (item === null || item === undefined) ? '' : String(item).trim())
+            .filter(Boolean);
+          if (lesson.successCriteria.length !== origLen) cleaned = true;
         }
       });
     }
@@ -698,6 +732,8 @@ export class StateStore {
       tutorialCompleted: false,
       timeFormat: '12h',
       homeworkGroupingMode: 'category',
+      whiteboardShowLiSc: true,
+      whiteboardShowClasswork: false,
       currentDate: '2026-07-22',
       academicYear: defaultYear,
       timetableCycleWeeks: 2,
@@ -983,6 +1019,22 @@ export class StateStore {
   get homeworkGroupingMode() { return this.data.homeworkGroupingMode || 'category'; }
   setHomeworkGroupingMode(mode) {
     this.data.homeworkGroupingMode = (mode === 'lesson') ? 'lesson' : 'category';
+    this.saveState();
+  }
+
+  get whiteboardShowLiSc() {
+    return this.data.whiteboardShowLiSc !== undefined ? Boolean(this.data.whiteboardShowLiSc) : true;
+  }
+  setWhiteboardShowLiSc(val) {
+    this.data.whiteboardShowLiSc = Boolean(val);
+    this.saveState();
+  }
+
+  get whiteboardShowClasswork() {
+    return this.data.whiteboardShowClasswork !== undefined ? Boolean(this.data.whiteboardShowClasswork) : false;
+  }
+  setWhiteboardShowClasswork(val) {
+    this.data.whiteboardShowClasswork = Boolean(val);
     this.saveState();
   }
 
@@ -1272,14 +1324,22 @@ export class StateStore {
   }
 
   syncLinkedLesson(sourceClassId, sourceLesson, targetClassId) {
-    this.syncLinkedLessonWithOptions(sourceClassId, sourceLesson, targetClassId, { classwork: true, titles: true, content: true });
+    this.syncLinkedLessonWithOptions(sourceClassId, sourceLesson, targetClassId, { classwork: true, titles: true, content: true, lisc: true });
   }
 
-  syncLinkedLessonWithOptions(sourceClassId, sourceLesson, targetClassId, options = { classwork: true, titles: true, content: true }) {
+  syncLinkedLessonWithOptions(sourceClassId, sourceLesson, targetClassId, options = { classwork: true, titles: true, content: true, lisc: true }) {
     if (!sourceLesson || !targetClassId || sourceClassId === targetClassId) return;
     if (!this.data.lessonPlans[targetClassId]) {
       this.data.lessonPlans[targetClassId] = [];
     }
+
+    const syncLiSc = options.lisc !== undefined ? Boolean(options.lisc) : true;
+    const cleanLi = Array.isArray(sourceLesson.learningIntentions)
+      ? sourceLesson.learningIntentions.map(s => String(s || '').trim()).filter(Boolean)
+      : [];
+    const cleanSc = Array.isArray(sourceLesson.successCriteria)
+      ? sourceLesson.successCriteria.map(s => String(s || '').trim()).filter(Boolean)
+      : [];
 
     const targetLessons = this.data.lessonPlans[targetClassId];
     let targetLesson = targetLessons.find(l => l.title.trim().toLowerCase() === sourceLesson.title.trim().toLowerCase() || l.id === sourceLesson.id);
@@ -1295,6 +1355,10 @@ export class StateStore {
       if (options.classwork) {
         targetLesson.classwork = JSON.parse(JSON.stringify(sourceLesson.classwork || []));
       }
+      if (syncLiSc) {
+        targetLesson.learningIntentions = [...cleanLi];
+        targetLesson.successCriteria = [...cleanSc];
+      }
       targetLesson.isFloat = sourceLesson.isFloat || false;
       targetLesson.isRevision = sourceLesson.isRevision || false;
     } else {
@@ -1304,6 +1368,8 @@ export class StateStore {
         unit: sourceLesson.unit || 'General Curriculum',
         content: options.content ? (sourceLesson.content || '') : '',
         classwork: options.classwork ? JSON.parse(JSON.stringify(sourceLesson.classwork || [])) : [],
+        learningIntentions: syncLiSc ? [...cleanLi] : [],
+        successCriteria: syncLiSc ? [...cleanSc] : [],
         isFloat: sourceLesson.isFloat || false,
         isRevision: sourceLesson.isRevision || false
       };
@@ -1313,10 +1379,10 @@ export class StateStore {
   }
 
   syncAllLinkedLessons(sourceClassId, targetClassId) {
-    this.syncAllLinkedLessonsWithOptions(sourceClassId, targetClassId, { classwork: true, titles: true, content: true }, false);
+    this.syncAllLinkedLessonsWithOptions(sourceClassId, targetClassId, { classwork: true, titles: true, content: true, lisc: true }, false);
   }
 
-  syncAllLinkedLessonsWithOptions(sourceClassId, targetClassId, options = { classwork: true, titles: true, content: true }, filterAfterLockThreshold = false) {
+  syncAllLinkedLessonsWithOptions(sourceClassId, targetClassId, options = { classwork: true, titles: true, content: true, lisc: true }, filterAfterLockThreshold = false) {
     const sourceLessons = this.data.lessonPlans[sourceClassId] || [];
     const currentDateStr = this.currentDate;
     let lessonsToSync = sourceLessons;

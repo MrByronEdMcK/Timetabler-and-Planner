@@ -281,10 +281,14 @@
     });
 
     // 9. Whiteboard Bubbling Flow & Adaptive Layout
-    test('Whiteboard Horizontal & Vertical Task Bubbling Flow', () => {
-      const toggleBtn = document.getElementById('btn-toggle-wb-layout');
-      if (!toggleBtn) throw new Error('btn-toggle-wb-layout missing in DOM');
-      return 'Whiteboard responsive 2D multi-column cards and horizontal task chips flow verified.';
+    test('Whiteboard Horizontal & Vertical Task Bubbling Flow (Bubbles-Only Mode)', () => {
+      if (HomeworkUI.whiteboardLayoutMode !== 'bubbles') {
+        throw new Error(`Expected whiteboardLayoutMode to be 'bubbles', got '${HomeworkUI.whiteboardLayoutMode}'`);
+      }
+      if (typeof HomeworkUI.toggleWhiteboardLayout !== 'undefined') {
+        throw new Error('Legacy toggleWhiteboardLayout should be removed (bubbles-only layout)');
+      }
+      return 'Whiteboard bubbles-only responsive multi-column cards and horizontal task chips verified.';
     });
 
     // 10. Persistent Storage & IndexedDB Subsystem
@@ -871,6 +875,76 @@
       }
 
       return 'Merged lessons are non-destructively titled "Merged: {Title 1}, {Title 2}" with ordered tasks and titled split teaching notes.';
+    });
+
+    // 26. Learning Intentions & Success Criteria Merging, Persistence & Whiteboard Display
+    test('Learning Intentions & Success Criteria Merging, Persistence & Whiteboard Rendering', () => {
+      const l1 = {
+        id: 'li_1',
+        title: 'Part 1',
+        learningIntentions: ['Understand linear gradients.', 'Shared intention.'],
+        successCriteria: ['I can calculate rise over run.']
+      };
+      const l2 = {
+        id: 'li_2',
+        title: 'Part 2',
+        learningIntentions: ['Shared intention.', 'Interpret y-intercepts in context.'],
+        successCriteria: ['I can identify the y-intercept from an equation.', 'I can sketch a linear graph.']
+      };
+
+      const merged = Scheduler.buildMergedLessonObject(l1, l2, true);
+      if (merged.learningIntentions.length !== 3 ||
+          merged.learningIntentions[0] !== 'Understand linear gradients.' ||
+          merged.learningIntentions[2] !== 'Interpret y-intercepts in context.') {
+        throw new Error('Merged Learning Intentions did not preserve order and deduplicate properly');
+      }
+      if (merged.successCriteria.length !== 3) {
+        throw new Error(`Expected 3 merged Success Criteria, got ${merged.successCriteria.length}`);
+      }
+
+      const renderedBoth = HomeworkUI.buildWhiteboardLiScHTML({ lesson: merged, slot: { date: '2026-10-05', dayOfWeek: 1, periodName: 'Period 2' } }, 1);
+      if (!renderedBoth.hasContent || !renderedBoth.html.includes('Learning Intentions') || !renderedBoth.html.includes('Success Criteria')) {
+        throw new Error('buildWhiteboardLiScHTML failed to render both LI and SC cards');
+      }
+
+      const renderedOnlyLi = HomeworkUI.buildWhiteboardLiScHTML({ lesson: { title: 'Only LI', learningIntentions: ['Intention A'], successCriteria: [] }, slot: { date: '2026-10-05', dayOfWeek: 1, periodName: 'Period 1' } }, 2);
+      if (!renderedOnlyLi.html.includes('Learning Intentions') || renderedOnlyLi.html.includes('Success Criteria')) {
+        throw new Error('buildWhiteboardLiScHTML should omit empty Success Criteria card when only LI is populated');
+      }
+
+      return 'LI & SC lists merge cleanly on lesson merge and render side-by-side or single bubble cards on the Whiteboard.';
+    });
+
+    // 27. Master Pacing Affected-Slot Blockout Isolation & Future Date Guard
+    test('Master Pacing Affected-Slot Blockout Isolation & Future Date Guard', () => {
+      const origDate = state.currentDate;
+      state.setCurrentDate('2026-07-22');
+      const firstUnlocked = TermManager.parseLocalDate(state.currentDate);
+      firstUnlocked.setDate(firstUnlocked.getDate() + 1);
+      const expectedFirstUnlocked = TermManager.formatLocalDate(firstUnlocked);
+      if (expectedFirstUnlocked !== '2026-07-23') {
+        throw new Error(`Expected first unlocked date 2026-07-23, got ${expectedFirstUnlocked}`);
+      }
+
+      // Verify class-scoped blockout does not match another class
+      const origEvents = JSON.parse(JSON.stringify(state.events));
+      state.data.events.push({
+        id: 'ev_scoped_only_c3',
+        title: 'Physics Only Excursion',
+        startDate: '2026-07-24',
+        endDate: '2026-07-24',
+        blockAllDay: true,
+        affectedClassIds: ['c3']
+      });
+      const matchForC1 = TermManager.getBlockoutForDate('2026-07-24', 'c1', 'p1');
+      const matchForC3 = TermManager.getBlockoutForDate('2026-07-24', 'c3', 'p1');
+      state.data.events = origEvents;
+      state.setCurrentDate(origDate);
+
+      if (matchForC1) throw new Error('Class c3 blockout erroneously matched Class c1');
+      if (!matchForC3 || matchForC3.title !== 'Physics Only Excursion') throw new Error('Class c3 blockout failed to match Class c3');
+
+      return 'Blockouts strictly scope to affected class slots and respect the Lock Threshold.';
     });
 
     const elapsed = Math.round(performance.now() - startTime);

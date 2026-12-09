@@ -221,10 +221,14 @@ export const CalendarUI = {
       if (e.target.classList.contains('delete-event-btn') || e.target.closest('.delete-event-btn')) {
         const btn = e.target.classList.contains('delete-event-btn') ? e.target : e.target.closest('.delete-event-btn');
         const id = btn.getAttribute('data-id');
-        state.data.events = state.events.filter(ev => ev.id !== id);
-        state.saveState();
-        this.renderEventsList();
-        triggerRefresh(false, true);
+        this.deleteEventById(id);
+      }
+      if (e.target.id === 'btn-modal-delete-event' || e.target.closest('#btn-modal-delete-event')) {
+        const editId = document.getElementById('event-edit-id')?.value;
+        if (editId) {
+          document.getElementById('modal-event-backdrop')?.classList.remove('active');
+          this.deleteEventById(editId);
+        }
       }
       if (e.target.classList.contains('edit-event-btn') || e.target.closest('.edit-event-btn')) {
         const btn = e.target.classList.contains('edit-event-btn') ? e.target : e.target.closest('.edit-event-btn');
@@ -302,7 +306,7 @@ export const CalendarUI = {
           classBoxes.forEach(cb => {
             if (cb.checked) affectedClassIds.push(cb.value);
           });
-          if (affectedClassIds.length === 0 || affectedClassIds.length === state.classes.length) {
+          if (affectedClassIds.length === 0) {
             affectedClassIds = ['ALL'];
           }
         }
@@ -349,11 +353,24 @@ export const CalendarUI = {
     }
   },
 
+  deleteEventById(eventId) {
+    if (!eventId) return false;
+    const existing = state.events.find(ev => ev.id === eventId);
+    if (!existing) return false;
+    const title = existing.title || 'Blockout';
+    state.data.events = state.events.filter(ev => ev.id !== eventId);
+    state.saveState();
+    this.renderEventsList();
+    showToastNotification(`Removed blockout event "${title}"`);
+    triggerRefresh(true, true);
+    return true;
+  },
+
   renderClassChecklist(selectedIds = ['ALL']) {
     const container = document.getElementById('event-classes-checklist');
     if (!container) return;
 
-    const isAll = !selectedIds || selectedIds.length === 0 || selectedIds.includes('ALL') || (selectedIds.length === state.classes.length && state.classes.length > 0);
+    const isAll = !selectedIds || selectedIds.length === 0 || selectedIds.includes('ALL');
 
     let html = `
       <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-weight:700; padding-bottom:0.35rem; border-bottom:1px solid var(--border-color);">
@@ -394,21 +411,26 @@ export const CalendarUI = {
     });
   },
 
-  openAddEventModal() {
+  openAddEventModal(options = {}) {
     const modalBackdrop = document.getElementById('modal-event-backdrop');
     if (!modalBackdrop) return;
+
+    const { defaultDate = null, defaultClassIds = null, minDate = null } = (options && typeof options === 'object') ? options : {};
 
     const titleEl = document.getElementById('event-modal-title');
     if (titleEl) titleEl.textContent = 'Add Blockout Event';
     const submitBtn = document.getElementById('btn-submit-event');
     if (submitBtn) submitBtn.textContent = 'Save Event';
+    const deleteModalBtn = document.getElementById('btn-modal-delete-event');
+    if (deleteModalBtn) deleteModalBtn.style.display = 'none';
     const editIdInput = document.getElementById('event-edit-id');
     if (editIdInput) editIdInput.value = '';
 
     const form = document.getElementById('form-add-event');
     if (form) form.reset();
 
-    this.renderClassChecklist(['ALL']);
+    const initialClassIds = (Array.isArray(defaultClassIds) && defaultClassIds.length > 0) ? defaultClassIds : ['ALL'];
+    this.renderClassChecklist(initialClassIds);
 
     const periodSelect = document.getElementById('event-period-select');
     if (periodSelect && state.periods) {
@@ -425,11 +447,16 @@ export const CalendarUI = {
 
     if (eventDateInput) {
       const yr = state.academicYear;
-      const defDate = (state.terms && state.terms[0] && state.terms[0].startDate) ? state.terms[0].startDate : `${yr}-02-01`;
-      eventDateInput.value = defDate;
+      const fallbackDate = (state.terms && state.terms[0] && state.terms[0].startDate) ? state.terms[0].startDate : `${yr}-02-01`;
+      let startVal = defaultDate || fallbackDate;
+      if (minDate && startVal < minDate) {
+        startVal = minDate;
+      }
+      eventDateInput.min = minDate || '';
+      eventDateInput.value = startVal;
       if (eventEndDateInput) {
         eventEndDateInput.value = '';
-        eventEndDateInput.min = defDate;
+        eventEndDateInput.min = startVal;
       }
     }
     if (blockAllDayCheckbox) {
@@ -442,16 +469,20 @@ export const CalendarUI = {
     modalBackdrop.classList.add('active');
   },
 
-  openEditEventModal(eventId) {
+  openEditEventModal(eventId, options = {}) {
     const ev = state.events.find(e => e.id === eventId);
     if (!ev) return;
     const modalBackdrop = document.getElementById('modal-event-backdrop');
     if (!modalBackdrop) return;
 
+    const { minDate = null } = (options && typeof options === 'object') ? options : {};
+
     const titleEl = document.getElementById('event-modal-title');
     if (titleEl) titleEl.textContent = 'Edit Blockout Event';
     const submitBtn = document.getElementById('btn-submit-event');
     if (submitBtn) submitBtn.textContent = 'Save Changes';
+    const deleteModalBtn = document.getElementById('btn-modal-delete-event');
+    if (deleteModalBtn) deleteModalBtn.style.display = 'inline-flex';
     const editIdInput = document.getElementById('event-edit-id');
     if (editIdInput) editIdInput.value = ev.id;
 
@@ -462,7 +493,10 @@ export const CalendarUI = {
     const eDate = ev.endDate || ev.date || sDate;
     const eventDateInput = document.getElementById('event-date');
     const eventEndDateInput = document.getElementById('event-end-date');
-    if (eventDateInput) eventDateInput.value = sDate;
+    if (eventDateInput) {
+      eventDateInput.min = (minDate && sDate >= minDate) ? minDate : '';
+      eventDateInput.value = sDate;
+    }
     if (eventEndDateInput) {
       eventEndDateInput.value = (eDate && eDate !== sDate) ? eDate : '';
       eventEndDateInput.min = sDate;
