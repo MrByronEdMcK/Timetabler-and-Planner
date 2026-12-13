@@ -6,18 +6,18 @@
 
 import {
   countLessonFieldMarkers,
+  isLessonIndexCol0,
+  analyzeRowLessonFeatures,
   isBlankTemplateText,
   parseMiddleColumnLessonCell,
   formatLessonTitle
 } from './fieldParser.js';
 
-const TABLE_HEADER_COL1_RE = /^(?:recommended\s+lesson\s+plans?|lesson\s+plans?(?:\s+&\s+resources)?|student\s+facing\s+lesson\s+plans?|curriculum\s+sequence|classwork\s*(?:&|and)\s*homework)\s*$/i;
+const TABLE_HEADER_COL1_RE = /^(?:recommended\s+lesson\s+plans?|lesson\s+plans?(?:\s+&\s+resources)?|student\s+facing\s+lesson\s+plans?|curriculum\s+sequence|classwork\s*(?:&|and)\s*homework|learning\s+activities|topic\s*\/\s*lesson\s+plan)\s*$/i;
 const TABLE_HEADER_COL0_RE = /^(?:term\s*\d+|semester\s*\d+|week(?:\s*\/?\s*lesson)?|lesson(?:\s*(?:#|no\.?|number))?)\s*$/i;
 const TEACHER_NOTES_HEADER_RE = /^teacher\s+notes?\b(?:\s*\([^)]*\))?\s*:?\s*/i;
 
 const OPTIONAL_BANK_KEYWORD_RE = /^(?:optional|extension|enrichment)\b|\b(?:optional\s+(?:puzzles?|tasks?|activities|work|extension|problems?|challenges?)|puzzles?\s+for\s+extension|extension\s+(?:puzzles?|tasks?|activities|bank))\b/i;
-
-const PURE_LESSON_NUM_COL0_RE = /^\d+\s*(?:worksheet|prac|practical|lab|double)?\s*$/i;
 
 /**
  * Cleans Teacher Notes (Column 2) text, stripping boilerplate column header reminders
@@ -64,8 +64,8 @@ export function classifyCurriculumRow(row) {
   let col2Cell = null;
 
   if (cells.length === 1) {
-    // Single unmerged cell in a 1-col helper table -> ignore unless it clearly has >=2 lesson markers
-    if (countLessonFieldMarkers(cells[0].plainText) >= 2 && !isBlankTemplateText(cells[0].plainText)) {
+    const singleFeatures = analyzeRowLessonFeatures(cells[0], '', '');
+    if ((singleFeatures.markerCount >= 2 || (singleFeatures.markerCount >= 1 && singleFeatures.implicitSignalCount >= 1)) && !isBlankTemplateText(cells[0].plainText)) {
       col1Cell = cells[0];
     } else {
       return { kind: 'IGNORE', reason: 'Single-column non-lesson table row' };
@@ -94,9 +94,12 @@ export function classifyCurriculumRow(row) {
     return { kind: 'IGNORE', reason: 'Blank or empty template row' };
   }
 
+  const features = analyzeRowLessonFeatures(col1Cell || col1Text, col0Text, col2Text);
+  const markerCount = features.markerCount;
+  const nonEmptyCol1Lines = col1Text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
   // 3. Table Header row (e.g. "Term 1 | Recommended Lesson Plans | Teacher notes...")
-  const markerCount = countLessonFieldMarkers(col1Text);
-  if (markerCount < 2) {
+  if (markerCount < 2 && !features.hasLessonCol0) {
     if (
       TABLE_HEADER_COL1_RE.test(col1Text) ||
       (TABLE_HEADER_COL0_RE.test(col0Text) && /teacher\s*notes?/i.test(col2Text)) ||
@@ -106,8 +109,8 @@ export function classifyCurriculumRow(row) {
     }
   }
 
-  // 4. Lesson Row: >= 2 lesson field markers in Column 1 (even if Column 0 is empty!)
-  if (markerCount >= 2 && !isBlankTemplateText(col1Text)) {
+  // 4. High-confidence Lesson Row: >= 2 explicit lesson field markers in Column 1 (even if Column 0 or Topic is empty)
+  if (markerCount >= 2) {
     return {
       kind: 'LESSON',
       col0Cell,
@@ -119,33 +122,76 @@ export function classifyCurriculumRow(row) {
     };
   }
 
-  // 5. Optional Activity Bank / Extension Row (must NEVER become a Unit Divider!)
-  const nonEmptyCol1Lines = col1Text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  if (OPTIONAL_BANK_KEYWORD_RE.test(col1Text) || OPTIONAL_BANK_KEYWORD_RE.test(col0Text)) {
+  // 5. Optional Activity Bank / Extension Row (must NEVER become a Unit Divider, unless it explicitly has >=2 lesson markers above)
+  if (OPTIONAL_BANK_KEYWORD_RE.test(col1Text) || (OPTIONAL_BANK_KEYWORD_RE.test(col0Text) && !features.hasLessonCol0)) {
+    // Exception: if it has an explicit lesson section marker (e.g. "Learning Intentions:" or "Lesson Plan:") AND Col 0 lesson number, it's an optional lesson
+    if (!(markerCount >= 1 && features.hasLessonCol0)) {
+      return {
+        kind: 'OPTIONAL_BANK',
+        reason: `Optional/extension activity bank: "${nonEmptyCol1Lines[0]?.slice(0, 60) || ''}"`,
+        col0Text,
+        col1Text,
+        col2Text
+      };
+    }
+  }
+
+  // 6. Single Explicit Marker Lesson Row (e.g. untitled row with just "Lesson Plan:\nComplete Worksheet 4" or "Learning Intentions:\nTo...")
+  // Previously missed when < 80 chars! Any row with >= 1 lesson field marker (and non-blank body) is a LESSON.
+  if (markerCount === 1) {
     return {
-      kind: 'OPTIONAL_BANK',
-      reason: `Optional/extension activity bank: "${nonEmptyCol1Lines[0]?.slice(0, 60) || ''}"`,
+      kind: 'LESSON',
+      col0Cell,
+      col1Cell,
+      col2Cell,
       col0Text,
       col1Text,
-      col2Text
+      col2Text,
+      lowConfidenceSingleMarker: !features.hasLessonCol0 && features.implicitSignalCount === 0
     };
   }
 
-  // Multi-line or lengthy non-lesson text (> 80 chars or > 2 lines) without lesson markers is also a non-lesson bank/note
+  // 7. Multi-Feature Implicit Lesson Detection (markerCount === 0, e.g. untitled rows without section labels):
+  // A) Row has a Column 0 lesson index/number (e.g. "5", "14 Worksheet", "6\nWorksheet", "L4", "Lesson 3", "5-6")
+  //    Regardless of whether Col 1 is short (< 80 chars) or multi-paragraph (>= 80 chars)!
+  if (features.hasLessonCol0) {
+    return {
+      kind: 'LESSON',
+      col0Cell,
+      col1Cell,
+      col2Cell,
+      col0Text,
+      col1Text,
+      col2Text,
+      isBareStubLesson: features.implicitSignalCount === 0 && nonEmptyCol1Lines.length <= 2
+    };
+  }
+
+  // B) Unnumbered & unlabeled row (Col 0 empty, 0 section headers), but Column 1 exhibits multiple lesson content features:
+  //    e.g. implicit LI ("To ...") + implicit SC ("I can ..."), or LI/SC + Task ("Complete Ex 3B..."),
+  //    or Task instruction + embedded worksheet hyperlink / teacher notes, or explicit test-sitting instruction.
+  const hasStrongImplicitLessonEvidence =
+    features.implicitSignalCount >= 2 ||
+    features.hasAssessmentInstruction ||
+    (features.hasImplicitLi && features.hasTeacherNotes) ||
+    (features.hasImplicitSc && features.hasTeacherNotes) ||
+    (features.hasTaskPattern && (features.hasEmbeddedLinks || features.hasTeacherNotes));
+
+  if (hasStrongImplicitLessonEvidence) {
+    return {
+      kind: 'LESSON',
+      col0Cell,
+      col1Cell,
+      col2Cell,
+      col0Text,
+      col1Text,
+      col2Text,
+      detectedViaImplicitFeatures: true
+    };
+  }
+
+  // 8. Multi-line or lengthy non-lesson text (>= 80 chars or > 2 lines) with 0 markers and insufficient lesson signals -> Optional/Note bank
   if (col1Text.length >= 80 || nonEmptyCol1Lines.length > 2) {
-    // Edge check: what if a teacher omitted ALL labels EXCEPT wrote 1 marker like "Learning Intentions:"?
-    if (markerCount === 1) {
-      return {
-        kind: 'LESSON',
-        col0Cell,
-        col1Cell,
-        col2Cell,
-        col0Text,
-        col1Text,
-        col2Text,
-        lowConfidenceSingleMarker: true
-      };
-    }
     return {
       kind: 'OPTIONAL_BANK',
       reason: `Multi-line non-lesson block without lesson markers (${nonEmptyCol1Lines.length} lines)`,
@@ -155,10 +201,10 @@ export function classifyCurriculumRow(row) {
     };
   }
 
-  // 6. Unit Divider Row:
+  // 9. Unit Divider Row:
   // Column 0 is empty (or non-lesson-number label like "Unit 2" / "Term 2"),
-  // Column 1 is short (< 80 chars, <= 2 lines), 0 lesson field markers, not optional bank
-  if (markerCount === 0 && !PURE_LESSON_NUM_COL0_RE.test(col0Text)) {
+  // Column 1 is short (< 80 chars, <= 2 lines), 0 lesson field markers, 0 strong implicit lesson signals, not optional bank
+  if (markerCount === 0 && !isLessonIndexCol0(col0Text)) {
     const unitTitle = nonEmptyCol1Lines.join(' — ').replace(/\s+/g, ' ').trim();
     const hasVisualSignal = Boolean(
       col1Cell?.isAllBold ||
@@ -175,21 +221,6 @@ export function classifyCurriculumRow(row) {
       col0Text,
       col1Text,
       col2Text
-    };
-  }
-
-  // Fallback: short stub row with a lesson number in Col 0 (e.g. "12 | Unit 1 Test | ...") with 0 field markers!
-  // Some teachers write an assessment row in the table like: Col 0 = "12", Col 1 = "Topic 1 Test" (without LI/SC headers)!
-  if (PURE_LESSON_NUM_COL0_RE.test(col0Text) && col1Text.length > 0 && col1Text.length < 80) {
-    return {
-      kind: 'LESSON',
-      col0Cell,
-      col1Cell,
-      col2Cell,
-      col0Text,
-      col1Text,
-      col2Text,
-      isBareStubLesson: true
     };
   }
 

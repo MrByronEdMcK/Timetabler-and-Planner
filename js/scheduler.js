@@ -67,8 +67,20 @@ export const Scheduler = {
   },
 
   /**
-   * Builds a non-destructive merged lesson representation from two adjacent lessons.
-   * Format: "Merged: {Title 1}, {Title 2}"
+   * Returns true if a lesson has at least one non-empty classwork/homework task or material link.
+   */
+  lessonHasTasks(lesson) {
+    if (!lesson || !Array.isArray(lesson.classwork)) return false;
+    return lesson.classwork.some(cw => {
+      if (!cw) return false;
+      if (typeof cw === 'string') return cw.trim().length > 0;
+      return Boolean((cw.work && String(cw.work).trim()) || (cw.link && String(cw.link).trim()));
+    });
+  },
+
+  /**
+   * Builds a non-destructive merged lesson representation from two (or chained) adjacent lessons.
+   * Format: "Merged: {Title 1}, {Title 2}" (or "Merged: {Title 1}, {Title 2}, {Title 3}" when chained)
    * Preserves tasks in lesson order (Lesson 1 tasks first, then Lesson 2 tasks)
    * and clearly splits teaching notes by lesson with titling.
    */
@@ -93,19 +105,35 @@ export const Scheduler = {
     const combinedLearningIntentions = mergeSentenceLists(l1.learningIntentions, l2.learningIntentions);
     const combinedSuccessCriteria = mergeSentenceLists(l1.successCriteria, l2.successCriteria);
 
-    const notes1 = (l1.content && l1.content.trim()) ? l1.content.trim() : '(No teaching notes)';
-    const notes2 = (l2.content && l2.content.trim()) ? l2.content.trim() : '(No teaching notes)';
-    const combinedContent = `=== 1. ${l1.title} ===\n${notes1}\n\n=== 2. ${l2.title} ===\n${notes2}`;
+    const ids1 = Array.isArray(l1.mergedLessonIds) && l1.mergedLessonIds.length > 0 ? l1.mergedLessonIds : [l1.id];
+    const ids2 = Array.isArray(l2.mergedLessonIds) && l2.mergedLessonIds.length > 0 ? l2.mergedLessonIds : [l2.id];
+    const mergedLessonIds = [...ids1, ...ids2];
+
+    const titles1 = Array.isArray(l1.mergedTitles) && l1.mergedTitles.length > 0 ? l1.mergedTitles : [l1.title];
+    const titles2 = Array.isArray(l2.mergedTitles) && l2.mergedTitles.length > 0 ? l2.mergedTitles : [l2.title];
+    const mergedTitles = [...titles1, ...titles2];
+
+    const parts1 = Array.isArray(l1._mergedNoteParts) && l1._mergedNoteParts.length > 0
+      ? l1._mergedNoteParts
+      : [{ title: l1.title, notes: (l1.content && l1.content.trim()) ? l1.content.trim() : '(No teaching notes)' }];
+    const parts2 = Array.isArray(l2._mergedNoteParts) && l2._mergedNoteParts.length > 0
+      ? l2._mergedNoteParts
+      : [{ title: l2.title, notes: (l2.content && l2.content.trim()) ? l2.content.trim() : '(No teaching notes)' }];
+    const allNoteParts = [...parts1, ...parts2];
+    const combinedContent = allNoteParts
+      .map((part, idx) => `=== ${idx + 1}. ${part.title} ===\n${part.notes}`)
+      .join('\n\n');
 
     return {
-      id: `merged_${l1.id}_${l2.id}`,
-      title: `Merged: ${l1.title}, ${l2.title}`,
+      id: `merged_${mergedLessonIds.join('_')}`,
+      title: `Merged: ${mergedTitles.join(', ')}`,
       unit: l1.unit || l2.unit || 'General Curriculum',
       isMerged: true,
-      isManualMerge: Boolean(isManualMerge),
+      isManualMerge: Boolean(isManualMerge || l1.isManualMerge || l2.isManualMerge),
       isRevision: Boolean(l1.isRevision && l2.isRevision),
-      mergedLessonIds: [l1.id, l2.id],
-      mergedTitles: [l1.title, l2.title],
+      mergedLessonIds,
+      mergedTitles,
+      _mergedNoteParts: allNoteParts,
       learningIntentions: combinedLearningIntentions,
       successCriteria: combinedSuccessCriteria,
       classwork: combinedClasswork,
@@ -115,7 +143,7 @@ export const Scheduler = {
 
   /**
    * Applies non-destructive manual schedule adjustments (manual revision omissions
-   * and manual adjacent lesson merges) while keeping original lessons intact in state.lessonPlans.
+   * and manual adjacent or chained lesson merges) while keeping original lessons intact in state.lessonPlans.
    * Automatically clears stale merge flags if lessons were rearranged so they are no longer adjacent.
    */
   applyManualScheduleAdjustments(lessonsList) {
@@ -135,8 +163,25 @@ export const Scheduler = {
       if (curr.mergeWithNextId) {
         const next = lessonsList[i + 1];
         if (next && !next.isOmittedFromSchedule && next.id === curr.mergeWithNextId && !curr.isTestMilestone && !next.isTestMilestone) {
-          result.push(this.buildMergedLessonObject(curr, next, true));
-          i += 2;
+          let mergedAcc = this.buildMergedLessonObject(curr, next, true);
+          let endIdx = i + 1;
+          while (lessonsList[endIdx] && lessonsList[endIdx].mergeWithNextId) {
+            const chainNext = lessonsList[endIdx + 1];
+            if (
+              chainNext &&
+              !chainNext.isOmittedFromSchedule &&
+              chainNext.id === lessonsList[endIdx].mergeWithNextId &&
+              !chainNext.isTestMilestone
+            ) {
+              mergedAcc = this.buildMergedLessonObject(mergedAcc, chainNext, true);
+              endIdx++;
+            } else {
+              delete lessonsList[endIdx].mergeWithNextId;
+              break;
+            }
+          }
+          result.push(mergedAcc);
+          i = endIdx + 1;
           continue;
         } else {
           // Schedule/sequence was rearranged so these two lessons are no longer adjacent — auto-unmerge!
@@ -423,9 +468,51 @@ export const Scheduler = {
       }
     }
 
-    // Pass 2: Omit Revision lessons SECOND if deficit still remains (working backwards)
+    // Pass 2A: Omit taskless Revision lessons FIRST if deficit remains (working backwards)
     for (let i = result.length - 1; i >= 0 && deficit > 0; i--) {
-      if (result[i] && result[i].isRevision && !result[i].isFloat) {
+      if (result[i] && result[i].isRevision && !result[i].isFloat && !this.lessonHasTasks(result[i])) {
+        const removed = result.splice(i, 1)[0];
+        deficit--;
+        this.reanalysisStats.addOmittedRevision(className, removed.title, removed.id);
+      }
+    }
+
+    // Pass 2B: Revision lessons WITH tasks — instead of omitting (which would lose assigned classwork/homework),
+    // merge into an adjacent non-test lesson (preferring preceding non-test lesson or adjacent revision first,
+    // falling back to following non-test lesson, and supporting chaining if multiple revisions merge).
+    for (let i = result.length - 1; i >= 0 && deficit > 0; i--) {
+      const rev = result[i];
+      if (!rev || !rev.isRevision || rev.isFloat || !this.lessonHasTasks(rev)) continue;
+
+      const prev = (i - 1 >= 0) ? result[i - 1] : null;
+      const next = (i + 1 < result.length) ? result[i + 1] : null;
+      const canPrev = Boolean(prev && !prev.isTestMilestone && !prev.isFloat);
+      const canNext = Boolean(next && !next.isTestMilestone && !next.isFloat);
+
+      if (canNext && next.isRevision && (!canPrev || !prev.isRevision)) {
+        const merged = this.buildMergedLessonObject(rev, next, false);
+        result.splice(i, 2, merged);
+        deficit--;
+        this.reanalysisStats.addMerged(className, rev.title, next.title, merged.id);
+        if (merged.isRevision && deficit > 0) {
+          i++; // Allow chaining on next backward step if deficit still remains
+        }
+      } else if (canPrev) {
+        const merged = this.buildMergedLessonObject(prev, rev, false);
+        result.splice(i - 1, 2, merged);
+        deficit--;
+        this.reanalysisStats.addMerged(className, prev.title, rev.title, merged.id);
+        // `merged` is now at index `i - 1`; the loop's `i--` visits `i - 1` next, naturally chaining if `merged.isRevision` and deficit > 0
+      } else if (canNext) {
+        const merged = this.buildMergedLessonObject(rev, next, false);
+        result.splice(i, 2, merged);
+        deficit--;
+        this.reanalysisStats.addMerged(className, rev.title, next.title, merged.id);
+        if (merged.isRevision && deficit > 0) {
+          i++;
+        }
+      } else {
+        // Only if no eligible non-test neighbor exists at all in this window
         const removed = result.splice(i, 1)[0];
         deficit--;
         this.reanalysisStats.addOmittedRevision(className, removed.title, removed.id);
@@ -561,17 +648,87 @@ export const Scheduler = {
   },
 
   /**
-   * Non-destructively omits a revision lesson from the active schedule projection
-   * while preserving it in state.lessonPlans (View 3 curriculum list & backend)
-   * so it can be restored anytime.
+   * Finds the preferred adjacent non-test lesson to merge a task-bearing revision lesson into:
+   * prefers an adjacent revision lesson or the preceding non-test lesson, falling back to the following non-test lesson.
+   */
+  findRevisionMergeTarget(classId, lessonId) {
+    const lessons = state.lessonPlans[classId] || [];
+    const idx = lessons.findIndex(l => l && l.id === lessonId);
+    if (idx === -1) return null;
+
+    const rev = lessons[idx];
+    if (!rev || rev.isOmittedFromSchedule || rev.isTestMilestone) return null;
+
+    // Walk to head and tail of any active merge chain already containing `rev`
+    let headIdx = idx;
+    while (
+      headIdx > 0 &&
+      lessons[headIdx - 1] &&
+      !lessons[headIdx - 1].isOmittedFromSchedule &&
+      lessons[headIdx - 1].mergeWithNextId === lessons[headIdx].id
+    ) {
+      headIdx--;
+    }
+
+    let tailIdx = idx;
+    while (
+      lessons[tailIdx] &&
+      lessons[tailIdx].mergeWithNextId &&
+      lessons[tailIdx + 1] &&
+      !lessons[tailIdx + 1].isOmittedFromSchedule &&
+      lessons[tailIdx + 1].id === lessons[tailIdx].mergeWithNextId
+    ) {
+      tailIdx++;
+    }
+
+    // If `rev` is already merged with a non-revision content lesson in this chain, don't re-offer it as unmerged
+    for (let k = headIdx; k <= tailIdx; k++) {
+      if (k !== idx && lessons[k] && !lessons[k].isRevision) {
+        return null;
+      }
+    }
+
+    const prev = headIdx - 1 >= 0 ? lessons[headIdx - 1] : null;
+    const next = tailIdx + 1 < lessons.length ? lessons[tailIdx + 1] : null;
+
+    const canPrev = Boolean(prev && !prev.isOmittedFromSchedule && !prev.isTestMilestone && !prev.isFloat);
+    const canNext = Boolean(next && !next.isOmittedFromSchedule && !next.isTestMilestone && !next.isFloat);
+
+    if (canNext && next.isRevision && (!canPrev || !prev.isRevision)) {
+      return { direction: 'next', partner: next, first: lessons[tailIdx], second: next };
+    }
+    if (canPrev) {
+      return { direction: 'prev', partner: prev, first: prev, second: lessons[headIdx] };
+    }
+    if (canNext) {
+      return { direction: 'next', partner: next, first: lessons[tailIdx], second: next };
+    }
+    return null;
+  },
+
+  /**
+   * Non-destructively prunes a revision lesson from the active schedule projection:
+   * - If the revision lesson has tasks (`lessonHasTasks`), merges it into an adjacent non-test lesson
+   *   so its tasks and homework are preserved in the schedule and Weekly Homework view.
+   * - If it has no tasks (or no eligible adjacent non-test lesson exists), omits it (`isOmittedFromSchedule = true`).
    */
   dropRevisionLesson(classId, lessonId) {
     const lessons = state.lessonPlans[classId] || [];
     const target = lessons.find(l => l.id === lessonId);
     if (!target) return false;
+
+    if (this.lessonHasTasks(target)) {
+      const mergeTarget = this.findRevisionMergeTarget(classId, lessonId);
+      if (mergeTarget) {
+        mergeTarget.first.mergeWithNextId = mergeTarget.second.id;
+        state.saveState();
+        return { action: 'merged', partnerTitle: mergeTarget.partner.title, partnerId: mergeTarget.partner.id };
+      }
+    }
+
     target.isOmittedFromSchedule = true;
     state.saveState();
-    return true;
+    return { action: 'omitted' };
   },
 
   restoreRevisionLesson(classId, lessonId) {
@@ -579,6 +736,12 @@ export const Scheduler = {
     const target = lessons.find(l => l.id === lessonId);
     if (!target) return false;
     delete target.isOmittedFromSchedule;
+    delete target.mergeWithNextId;
+    lessons.forEach(l => {
+      if (l && l.mergeWithNextId === lessonId) {
+        delete l.mergeWithNextId;
+      }
+    });
     state.saveState();
     return true;
   },

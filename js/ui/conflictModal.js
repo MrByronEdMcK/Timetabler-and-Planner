@@ -90,7 +90,18 @@ export const ConflictModal = {
 
     const conflict = conflicts[0];
     const activeLessons = rawLessons.filter(l => !l.isOmittedFromSchedule);
-    const revisionLessons = activeLessons.filter(l => l.isRevision);
+    const revisionLessons = activeLessons.filter((l) => {
+      if (!l.isRevision) return false;
+      const idx = rawLessons.findIndex(r => r.id === l.id);
+      const isMergedWithNext = Boolean(l.mergeWithNextId && rawLessons[idx + 1] && rawLessons[idx + 1].id === l.mergeWithNextId);
+      const isMergedWithPrev = Boolean(idx > 0 && rawLessons[idx - 1] && rawLessons[idx - 1].mergeWithNextId === l.id);
+      // Still show if it has tasks and can chain-merge further, OR if it isn't merged yet
+      if (isMergedWithNext && isMergedWithPrev) return false;
+      if (Scheduler.lessonHasTasks(l)) {
+        return Boolean(Scheduler.findRevisionMergeTarget(this.currentClassId, l.id));
+      }
+      return !isMergedWithNext && !isMergedWithPrev;
+    });
 
     let html = `
       <div style="margin-bottom:1.25rem;">
@@ -102,27 +113,49 @@ export const ConflictModal = {
 
       <div style="margin-bottom:1.5rem;">
         <h4 style="font-size:0.95rem; font-weight:700; margin-bottom:0.75rem; color:var(--text-main);">
-          Option 1: Omit a Tagged Revision Lesson from Schedule
+          Option 1: Prune or Merge a Tagged Revision Lesson
         </h4>
     `;
 
     if (revisionLessons.length === 0) {
-      html += `<div style="font-size:0.85rem; color:var(--text-dim); font-style:italic;">No active revision lessons currently tagged for this class. Tag lessons as "Revision" in the Lesson Manager to use this option.</div>`;
+      html += `<div style="font-size:0.85rem; color:var(--text-dim); font-style:italic;">No active unmerged revision lessons currently available for this class. Tag lessons as "Revision" in the Lesson Manager to use this option.</div>`;
     } else {
       revisionLessons.forEach(l => {
-        html += `
-          <div class="resolution-card">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <div>
-                <strong>${escapeHtml(l.title)}</strong>
-                <div style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(l.unit || 'Revision')}</div>
+        const hasTasks = Scheduler.lessonHasTasks(l);
+        const mergeTarget = hasTasks ? Scheduler.findRevisionMergeTarget(this.currentClassId, l.id) : null;
+        const taskCount = Array.isArray(l.classwork)
+          ? l.classwork.filter(cw => cw && ((cw.work && String(cw.work).trim()) || (cw.link && String(cw.link).trim()))).length
+          : 0;
+
+        if (hasTasks && mergeTarget) {
+          html += `
+            <div class="resolution-card">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem;">
+                <div>
+                  <strong>${escapeHtml(l.title)}</strong>
+                  <div style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(l.unit || 'Revision')} • 📚 ${taskCount} task${taskCount !== 1 ? 's' : ''} (merges into "${escapeHtml(mergeTarget.partner.title)}" so tasks aren't missed)</div>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm btn-drop-revision" data-id="${escapeHtml(l.id)}">
+                  🔀 Merge into "${escapeHtml(mergeTarget.partner.title)}"
+                </button>
               </div>
-              <button type="button" class="btn btn-warning btn-sm btn-drop-revision" data-id="${escapeHtml(l.id)}">
-                ✂️ Prune Lesson
-              </button>
             </div>
-          </div>
-        `;
+          `;
+        } else {
+          html += `
+            <div class="resolution-card">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem;">
+                <div>
+                  <strong>${escapeHtml(l.title)}</strong>
+                  <div style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(l.unit || 'Revision')}</div>
+                </div>
+                <button type="button" class="btn btn-warning btn-sm btn-drop-revision" data-id="${escapeHtml(l.id)}">
+                  ✂️ Prune Lesson
+                </button>
+              </div>
+            </div>
+          `;
+        }
       });
     }
 
@@ -177,8 +210,12 @@ export const ConflictModal = {
       const dropBtn = e.target.closest('.btn-drop-revision');
       if (dropBtn) {
         const lessonId = dropBtn.getAttribute('data-id');
-        Scheduler.dropRevisionLesson(this.currentClassId, lessonId);
-        showToastNotification('✂️ Revision lesson omitted from active schedule (preserved in Curriculum).');
+        const outcome = Scheduler.dropRevisionLesson(this.currentClassId, lessonId);
+        if (outcome && outcome.action === 'merged') {
+          showToastNotification(`🔀 Merged revision lesson & tasks into "${outcome.partnerTitle}".`);
+        } else {
+          showToastNotification('✂️ Revision lesson omitted from active schedule (preserved in Curriculum).');
+        }
         this.renderModalContent();
         triggerRefresh(false, true);
         return;

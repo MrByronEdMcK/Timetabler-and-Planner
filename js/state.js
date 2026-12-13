@@ -645,6 +645,7 @@ export class StateStore {
                 timetableSlotDetails: parsed.timetableSlotDetails || {},
                 lessonPlans: parsed.lessonPlans || def.lessonPlans,
                 timetableCycleWeeks: parsed.timetableCycleWeeks || 2,
+                weekZeroCycleWeek: parsed.weekZeroCycleWeek || 1,
                 currentDate: parsed.currentDate || `${dataYear}-07-22`
               };
             }
@@ -736,6 +737,7 @@ export class StateStore {
               timetableSlotDetails: curYrData.timetableSlotDetails || {},
               lessonPlans: curYrData.lessonPlans || {},
               timetableCycleWeeks: curYrData.timetableCycleWeeks || parsed.timetableCycleWeeks || 2,
+              weekZeroCycleWeek: curYrData.weekZeroCycleWeek || parsed.weekZeroCycleWeek || 1,
               years: years
             };
           }
@@ -765,6 +767,7 @@ export class StateStore {
       currentDate: '2026-07-22',
       academicYear: defaultYear,
       timetableCycleWeeks: 2,
+      weekZeroCycleWeek: 1,
       terms: defaultTerms,
       periods: defaultPeriods,
       classes: defaultClasses,
@@ -781,6 +784,7 @@ export class StateStore {
           timetableSlotDetails: {},
           lessonPlans: JSON.parse(JSON.stringify(defaultLessonPlans)),
           timetableCycleWeeks: 2,
+          weekZeroCycleWeek: 1,
           currentDate: '2026-07-22'
         }
       }
@@ -876,6 +880,7 @@ export class StateStore {
       timetableSlotDetails: JSON.parse(JSON.stringify(this.data.timetableSlotDetails || {})),
       lessonPlans: JSON.parse(JSON.stringify(this.data.lessonPlans || {})),
       timetableCycleWeeks: this.data.timetableCycleWeeks || 2,
+      weekZeroCycleWeek: this.data.weekZeroCycleWeek || 1,
       currentDate: this.data.currentDate || `${yr}-07-22`
     };
   }
@@ -1172,6 +1177,7 @@ export class StateStore {
       this.data.timetableSlotDetails = JSON.parse(JSON.stringify(yrData.timetableSlotDetails || {}));
       this.data.lessonPlans = JSON.parse(JSON.stringify(yrData.lessonPlans || {}));
       this.data.timetableCycleWeeks = yrData.timetableCycleWeeks || 2;
+      this.data.weekZeroCycleWeek = yrData.weekZeroCycleWeek || 1;
       this.data.currentDate = yrData.currentDate || `${yr}-07-22`;
     } else {
       const yrStr = String(yr);
@@ -1193,6 +1199,7 @@ export class StateStore {
       this.data.timetableSlotDetails = {};
       this.data.lessonPlans = {};
       this.data.timetableCycleWeeks = 2;
+      this.data.weekZeroCycleWeek = 1;
       this.data.currentDate = `${yr}-07-22`;
 
       this.syncCurrentYearToYears();
@@ -1206,6 +1213,7 @@ export class StateStore {
   get timetableSlots() { return this.data.timetableSlots; }
   get lessonPlans() { return this.data.lessonPlans; }
   get timetableCycleWeeks() { return this.data.timetableCycleWeeks || 2; }
+  get weekZeroCycleWeek() { return this.data.weekZeroCycleWeek || 1; }
   get currentDate() { return this.data.currentDate || '2026-07-22'; }
   get timeFormat() { return this.data.timeFormat || '12h'; }
 
@@ -1220,7 +1228,18 @@ export class StateStore {
   }
 
   setTimetableCycleWeeks(weeks) {
-    this.data.timetableCycleWeeks = parseInt(weeks, 10) || 1;
+    const cycle = parseInt(weeks, 10) || 1;
+    this.data.timetableCycleWeeks = cycle;
+    if ((this.data.weekZeroCycleWeek || 1) > cycle) {
+      this.data.weekZeroCycleWeek = 1;
+    }
+    this.saveState();
+  }
+
+  setWeekZeroCycleWeek(weekNum) {
+    const cycle = this.timetableCycleWeeks;
+    const parsed = parseInt(weekNum, 10) || 1;
+    this.data.weekZeroCycleWeek = Math.max(1, Math.min(cycle, parsed));
     this.saveState();
   }
 

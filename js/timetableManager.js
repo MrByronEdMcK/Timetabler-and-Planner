@@ -30,21 +30,24 @@ export function getWeekLetter(weekNum) {
 
 export const TimetableManager = {
   /**
-   * Get the timetable rotation week number (e.g. 1 for Week A, 2 for Week B) for a given date
+   * Get the timetable rotation week number (e.g. 1 for Week A, 2 for Week B) for a given date.
+   * Strictly aligns to Monday–Friday calendar weeks so rotation weeks never flip mid-week,
+   * and respects the user's chosen Week 0 rotation week when Term 1 has "Week 0" enabled.
    */
   getWeekCycleNumber(dateStr) {
     const term = TermManager.getTermForDate(dateStr);
     if (!term) return 1;
-    const termStart = TermManager.parseLocalDate(term.startDate);
-    const targetDate = TermManager.parseLocalDate(dateStr);
-    if (!termStart || !targetDate) return 1;
-
-    const diffTime = Math.abs(targetDate - termStart);
-    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-    const weekIndex = Math.floor(diffDays / 7);
 
     const cycleWeeks = state.timetableCycleWeeks || 2;
-    return (weekIndex % cycleWeeks) + 1;
+    const weekOffset = TermManager.getTermWeekOffsetForDate(term, dateStr);
+
+    let startCycleIdx = 0; // Default: first week of term is Week A (index 0)
+    if (TermManager.isTerm1WeekZeroEnabled(term)) {
+      const configuredW0 = state.weekZeroCycleWeek || 1;
+      startCycleIdx = ((configuredW0 - 1) % cycleWeeks + cycleWeeks) % cycleWeeks;
+    }
+
+    return ((startCycleIdx + weekOffset) % cycleWeeks) + 1;
   },
 
   /**

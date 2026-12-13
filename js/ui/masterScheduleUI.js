@@ -72,24 +72,38 @@ export const MasterScheduleUI = {
       if (saved.startTermId && state.terms.find(t => t.id === saved.startTermId)) {
         this.startTermId = saved.startTermId;
       }
-      if (saved.startWeekNum) {
+      if (typeof saved.startWeekNum === 'number' && !isNaN(saved.startWeekNum)) {
         this.startWeekNum = saved.startWeekNum;
       }
       if (saved.endTermId && state.terms.find(t => t.id === saved.endTermId)) {
         this.endTermId = saved.endTermId;
       }
-      if (saved.endWeekNum) {
+      if (typeof saved.endWeekNum === 'number' && !isNaN(saved.endWeekNum)) {
         this.endWeekNum = saved.endWeekNum;
       }
     }
 
+    const firstTermWeekNums = TermManager.getTermWeekNumbers(state.terms[0]);
     if (!this.startTermId || !state.terms.find(t => t.id === this.startTermId)) {
       this.startTermId = state.terms[0].id;
-      this.startWeekNum = 1;
+      this.startWeekNum = firstTermWeekNums[0];
+    } else {
+      const stTerm = state.terms.find(t => t.id === this.startTermId);
+      const stNums = TermManager.getTermWeekNumbers(stTerm);
+      if (!stNums.includes(this.startWeekNum)) {
+        this.startWeekNum = stNums[0];
+      }
     }
+
     if (!this.endTermId || !state.terms.find(t => t.id === this.endTermId)) {
       this.endTermId = state.terms[0].id;
-      this.endWeekNum = Math.min(4, TermManager.getTermWeeks(state.terms[0]));
+      this.endWeekNum = firstTermWeekNums[Math.min(3, firstTermWeekNums.length - 1)];
+    } else {
+      const enTerm = state.terms.find(t => t.id === this.endTermId);
+      const enNums = TermManager.getTermWeekNumbers(enTerm);
+      if (!enNums.includes(this.endWeekNum)) {
+        this.endWeekNum = enNums[Math.min(3, enNums.length - 1)];
+      }
     }
   },
 
@@ -115,15 +129,11 @@ export const MasterScheduleUI = {
     const minUnlocked = this.getFirstUnlockedDateStr();
     const activeRange = this.getActiveTermWeeksInRange();
     for (const { term, weekNum } of activeRange) {
-      const termStart = TermManager.parseLocalDate(term.startDate);
-      if (!termStart) continue;
-      const weekStartDate = new Date(termStart);
-      weekStartDate.setDate(weekStartDate.getDate() + (weekNum - 1) * 7);
-      const dayOfWeek = weekStartDate.getDay();
-      const diffToMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
+      const range = TermManager.getWeekDateRange(term, weekNum);
+      if (!range.mondayDate) continue;
       for (let idx = 0; idx < 5; idx++) {
-        const d = new Date(weekStartDate);
-        d.setDate(d.getDate() + diffToMon + idx);
+        const d = new Date(range.mondayDate);
+        d.setDate(d.getDate() + idx);
         const dStr = TermManager.formatLocalDate(d);
         if (!minUnlocked || dStr >= minUnlocked) {
           return dStr;
@@ -137,7 +147,7 @@ export const MasterScheduleUI = {
   _cachedTermsKey: null,
 
   getAllChronologicalTermWeeks() {
-    const currentKey = state.terms.map(t => `${t.id}_${t.startDate}_${t.endDate}_${TermManager.getTermWeeks(t)}`).join('|');
+    const currentKey = state.terms.map(t => `${t.id}_${t.startDate}_${t.endDate}_${TermManager.getTermWeeks(t)}_${Boolean(t.startWithWeekZero)}`).join('|');
     if (this._cachedTermWeeks && this._cachedTermsKey === currentKey) {
       return this._cachedTermWeeks;
     }
@@ -145,10 +155,10 @@ export const MasterScheduleUI = {
     const sortedTerms = [...state.terms].sort((a, b) => String(a.startDate || '').localeCompare(String(b.startDate || '')));
     const list = [];
     sortedTerms.forEach(term => {
-      const numWeeks = TermManager.getTermWeeks(term);
-      for (let w = 1; w <= numWeeks; w++) {
+      const weekNums = TermManager.getTermWeekNumbers(term);
+      weekNums.forEach(w => {
         list.push({ term, weekNum: w });
-      }
+      });
     });
 
     this._cachedTermWeeks = list;
@@ -164,35 +174,15 @@ export const MasterScheduleUI = {
     if (this.rangeMode === 'CURRENT_WEEK') {
       const currentD = state.currentDate;
       const match = allList.find(item => {
-        const term = item.term;
-        const weekNum = item.weekNum;
-        const weekStart = TermManager.parseLocalDate(term.startDate);
-        if (!weekStart) return false;
-        weekStart.setDate(weekStart.getDate() + (weekNum - 1) * 7);
-        const dayOfWeek = weekStart.getDay();
-        const diffToMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
-        const mon = new Date(weekStart);
-        mon.setDate(mon.getDate() + diffToMon);
-        const fri = new Date(mon);
-        fri.setDate(fri.getDate() + 4);
-
-        const monStr = TermManager.formatLocalDate(mon);
-        const friStr = TermManager.formatLocalDate(fri);
-        return currentD >= monStr && currentD <= friStr;
+        const range = TermManager.getWeekDateRange(item.term, item.weekNum);
+        return Boolean(range.mondayDateStr && range.fridayDateStr && currentD >= range.mondayDateStr && currentD <= range.fridayDateStr);
       });
 
       if (match) return [match];
 
       const termMatch = state.terms.find(t => currentD >= t.startDate && currentD <= t.endDate);
       if (termMatch) {
-        const d1 = TermManager.parseLocalDate(termMatch.startDate);
-        const d2 = TermManager.parseLocalDate(currentD);
-        if (d1 && d2) {
-          const diffDays = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
-          const termWeeks = TermManager.getTermWeeks(termMatch);
-          const diffWeeks = Math.max(1, Math.min(termWeeks, Math.floor(diffDays / 7) + 1));
-          return [{ term: termMatch, weekNum: diffWeeks }];
-        }
+        return [{ term: termMatch, weekNum: TermManager.getWeekNumberForDate(termMatch, currentD) }];
       }
 
       return [allList[0]];
@@ -284,13 +274,11 @@ export const MasterScheduleUI = {
 
     const populateWeeks = (termId, selectEl, currentVal) => {
       const term = state.terms.find(t => t.id === termId) || state.terms[0];
-      const numWeeks = term ? TermManager.getTermWeeks(term) : 10;
-      let weekHtml = '';
-      for (let w = 1; w <= numWeeks; w++) {
+      const weekNums = term ? TermManager.getTermWeekNumbers(term) : [1];
+      selectEl.innerHTML = weekNums.map(w => {
         const selected = w === currentVal ? 'selected' : '';
-        weekHtml += `<option value="${w}" ${selected}>Week ${w}</option>`;
-      }
-      selectEl.innerHTML = weekHtml;
+        return `<option value="${w}" ${selected}>Week ${w}</option>`;
+      }).join('');
     };
 
     populateWeeks(this.startTermId, startWeekSelect, this.startWeekNum);
@@ -448,11 +436,8 @@ export const MasterScheduleUI = {
     let gridHtml = '';
 
     activeRange.forEach(({ term, weekNum }) => {
-      const termStart = TermManager.parseLocalDate(term.startDate);
-      if (!termStart) return;
-      const weekOffsetDays = (weekNum - 1) * 7;
-      const weekStartDate = new Date(termStart);
-      weekStartDate.setDate(weekStartDate.getDate() + weekOffsetDays);
+      const range = TermManager.getWeekDateRange(term, weekNum);
+      if (!range.mondayDate) return;
 
       gridHtml += `
         <div style="margin-bottom: 1.25rem;">
@@ -463,10 +448,8 @@ export const MasterScheduleUI = {
       `;
 
       days.forEach((dayName, idx) => {
-        const currentDate = new Date(weekStartDate);
-        const dayOfWeek = currentDate.getDay();
-        const diffToMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
-        currentDate.setDate(currentDate.getDate() + diffToMon + idx);
+        const currentDate = new Date(range.mondayDate);
+        currentDate.setDate(currentDate.getDate() + idx);
 
         const dateStr = TermManager.formatLocalDate(currentDate);
         const isPast = dateStr <= state.currentDate;

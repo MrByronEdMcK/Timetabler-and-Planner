@@ -484,6 +484,226 @@ console.log('\nTest 13: Unit & Whole Curriculum Deletion Without Deleting Class'
   }
 }
 
+// 14. Revision Lessons With Tasks Merge Into Adjacent Lesson When Cut For Time
+console.log('\nTest 14: Revision Lessons With Tasks Merge Into Adjacent Lesson Instead of Dropping');
+{
+  // 14A. Automatic capacity pruning: taskless revision omitted first, task-bearing revision merged into preceding non-test lesson!
+  const windowLessons = [
+    {
+      id: 'w_l1',
+      title: '3C Indices',
+      unit: 'Indices',
+      classwork: [{ type: 'Textbook', work: '3C: Q1-6', link: '' }],
+      learningIntentions: ['To apply index laws'],
+      successCriteria: ['I can simplify index expressions'],
+      content: 'Notes 3C'
+    },
+    {
+      id: 'w_rev_empty',
+      title: 'Revision (Q&A Only)',
+      unit: 'Indices',
+      isRevision: true,
+      classwork: [],
+      content: ''
+    },
+    {
+      id: 'w_rev_tasks_1',
+      title: 'Revision Sheet 1',
+      unit: 'Indices',
+      isRevision: true,
+      classwork: [{ type: 'Worksheets', work: 'Practice Sheet A', link: 'https://example.com/sheetA' }],
+      learningIntentions: ['To consolidate index laws'],
+      successCriteria: [],
+      content: 'Hand out Sheet A'
+    },
+    {
+      id: 'w_rev_tasks_2',
+      title: 'Revision Sheet 2',
+      unit: 'Indices',
+      isRevision: true,
+      classwork: [{ type: 'Worksheets', work: 'Practice Sheet B', link: '' }],
+      content: 'Hand out Sheet B'
+    }
+  ];
+
+  // Deficit of 1 (capacity = 3): taskless revision is omitted first; both task-bearing revisions stay intact!
+  const cap3 = Scheduler.getPrioritizedLessonsForCapacity(windowLessons, 3, 'Unit Window', 'c1');
+  assert(
+    cap3.length === 3 &&
+    cap3[0].id === 'w_l1' &&
+    cap3[1].id === 'w_rev_tasks_1' &&
+    cap3[2].id === 'w_rev_tasks_2',
+    `Capacity deficit 1: taskless revision omitted first while keeping task-bearing revision lessons intact`
+  );
+
+  // Deficit of 2 (capacity = 2): taskless revision omitted + the two task-bearing revisions merge together!
+  const cap2 = Scheduler.getPrioritizedLessonsForCapacity(windowLessons, 2, 'Unit Window', 'c1');
+  assert(
+    cap2.length === 2 &&
+    cap2[0].id === 'w_l1' &&
+    cap2[1].isMerged === true &&
+    cap2[1].title === 'Merged: Revision Sheet 1, Revision Sheet 2' &&
+    cap2[1].classwork.length === 2 &&
+    cap2[1].classwork[0].work === 'Practice Sheet A' &&
+    cap2[1].classwork[1].work === 'Practice Sheet B',
+    `Capacity deficit 2: two task-bearing revisions merge into 1 period preserving both Practice Sheet A & B`
+  );
+
+  // Deficit of 3 (capacity = 1): chains both task-bearing revisions into preceding content lesson '3C Indices' preserving all 3 tasks!
+  const cap1 = Scheduler.getPrioritizedLessonsForCapacity(windowLessons, 1, 'Unit Window', 'c1');
+  assert(
+    cap1.length === 1 &&
+    cap1[0].isMerged === true &&
+    cap1[0].title === 'Merged: 3C Indices, Revision Sheet 1, Revision Sheet 2' &&
+    cap1[0].classwork.length === 3 &&
+    cap1[0].classwork[0].work === '3C: Q1-6' &&
+    cap1[0].classwork[1].work === 'Practice Sheet A' &&
+    cap1[0].classwork[2].work === 'Practice Sheet B',
+    `Capacity deficit 3: chained revision merge combines tasks into preceding content lesson so zero tasks are lost`
+  );
+
+  // Fallback to following non-test lesson when task-bearing revision is at index 0 of window
+  const leadingRevWindow = [
+    {
+      id: 'lead_rev',
+      title: 'Term 1 Recap Revision',
+      unit: 'Algebra',
+      isRevision: true,
+      classwork: [{ type: 'Worksheets', work: 'Recap Quiz', link: '' }]
+    },
+    {
+      id: 'lead_l1',
+      title: '4A Linear Equations',
+      unit: 'Algebra',
+      classwork: [{ type: 'Textbook', work: '4A: Q1-5', link: '' }]
+    }
+  ];
+  const capLead = Scheduler.getPrioritizedLessonsForCapacity(leadingRevWindow, 1, 'Start Window', 'c1');
+  assert(
+    capLead.length === 1 &&
+    capLead[0].title === 'Merged: Term 1 Recap Revision, 4A Linear Equations' &&
+    capLead[0].classwork.length === 2,
+    `Leading task-bearing revision falls back to merging into following non-test lesson while preserving tasks`
+  );
+
+  // 14B. Manual Conflict Resolver pruning (`Scheduler.dropRevisionLesson`): merges when revision has tasks, omits when taskless, never merges into Test Milestone!
+  const origPlans = JSON.parse(JSON.stringify(state.data.lessonPlans));
+  try {
+    state.data.lessonPlans['c1'] = [
+      { id: 'm_l1', title: '5A Angles', unit: 'Geometry', classwork: [{ type: 'Textbook', work: '5A Q1-4', link: '' }] },
+      { id: 'm_rev_task', title: 'Geometry Revision', unit: 'Geometry', isRevision: true, classwork: [{ type: 'Worksheets', work: 'Geo Review Sheet', link: '' }] },
+      { id: 'm_test', title: 'Geometry Test', unit: 'Geometry', isTestMilestone: true, classwork: [] }
+    ];
+
+    const dropRes = Scheduler.dropRevisionLesson('c1', 'm_rev_task');
+    const adjusted = Scheduler.applyManualScheduleAdjustments(state.data.lessonPlans['c1']);
+    assert(
+      dropRes && dropRes.action === 'merged' &&
+      dropRes.partnerTitle === '5A Angles' &&
+      adjusted.length === 2 &&
+      adjusted[0].isMerged === true &&
+      adjusted[0].classwork.length === 2 &&
+      adjusted[0].classwork[1].work === 'Geo Review Sheet' &&
+      adjusted[1].id === 'm_test',
+      `Manual Conflict Resolver pruning merges task-bearing revision into preceding non-test lesson (avoiding Test Milestone) and preserves its homework tasks`
+    );
+  } finally {
+    state.data.lessonPlans = origPlans;
+  }
+}
+
+// 15. Monday-Aligned Week Separation & Term 1 "Week 0" Option + Week A/B Rotation Selector
+console.log('\nTest 15: Monday-Aligned Week Separation & Term 1 "Week 0" Option');
+{
+  const origTerms = JSON.parse(JSON.stringify(state.data.terms));
+  const origW0Cycle = state.weekZeroCycleWeek;
+  const origCycleWeeks = state.timetableCycleWeeks;
+
+  try {
+    // Reproduce exact user screenshot scenario: Term 1 starting on Thursday 28 Jan 2027 -> ending Friday 2 Apr 2027
+    state.data.terms[0] = {
+      id: 't1',
+      name: 'Term 1',
+      startDate: '2027-01-28', // Thursday!
+      endDate: '2027-04-02',
+      weeks: 10,
+      startWithWeekZero: false
+    };
+    const t1 = state.data.terms[0];
+
+    assert(TermManager.isTermPartialStartWeek(t1) === true, `Term 1 starting Thursday 2027-01-28 is detected as an incomplete partial start week`);
+
+    // 15A. Without Week 0: weeks still strictly separate at Monday–Friday boundaries (never bleeding Thu 25 Feb across weekend into Mon 1 Mar!)
+    const wThu25Feb_NoW0 = TermManager.getWeekNumberForDate(t1, '2027-02-25');
+    const wMon1Mar_NoW0 = TermManager.getWeekNumberForDate(t1, '2027-03-01');
+    const wWed3Mar_NoW0 = TermManager.getWeekNumberForDate(t1, '2027-03-03');
+    assert(
+      wThu25Feb_NoW0 === 5 && wMon1Mar_NoW0 === 6 && wWed3Mar_NoW0 === 6,
+      `Without Week 0: Thu 25 Feb 2027 is Week 5 while Mon 1 Mar – Wed 3 Mar 2027 are cleanly separated into Week 6`
+    );
+
+    // 15B. Enable Week 0 on Term 1: partial Thu–Fri week becomes Week 0, Mon 1 Feb becomes Week 1, Thu 25 Feb becomes Week 4, Mon 1 Mar becomes Week 5!
+    t1.startWithWeekZero = true;
+    const weekNumsW0 = TermManager.getTermWeekNumbers(t1);
+    assert(
+      weekNumsW0[0] === 0 && weekNumsW0[1] === 1 && weekNumsW0.length === 10 && weekNumsW0[weekNumsW0.length - 1] === 9,
+      `With Week 0 enabled: Term 1 week numbers run [0, 1, ..., 9] (${weekNumsW0.join(', ')})`
+    );
+    assert(
+      TermManager.getWeekNumberForDate(t1, '2027-01-28') === 0 &&
+      TermManager.getWeekNumberForDate(t1, '2027-01-29') === 0 &&
+      TermManager.getWeekNumberForDate(t1, '2027-02-01') === 1 &&
+      TermManager.getWeekNumberForDate(t1, '2027-02-25') === 4 &&
+      TermManager.getWeekNumberForDate(t1, '2027-03-01') === 5,
+      `With Week 0 enabled: Thu 28–Fri 29 Jan is Week 0, Mon 1 Feb is Week 1, Thu 25 Feb is Week 4, and Mon 1 Mar is Week 5`
+    );
+
+    const w0Range = TermManager.getWeekDateRange(t1, 0);
+    const w1Range = TermManager.getWeekDateRange(t1, 1);
+    assert(
+      w0Range.mondayDateStr === '2027-01-25' &&
+      w0Range.fridayDateStr === '2027-01-29' &&
+      w0Range.activeStartDateStr === '2027-01-28' &&
+      w0Range.activeEndDateStr === '2027-01-29' &&
+      w1Range.mondayDateStr === '2027-02-01' &&
+      w1Range.fridayDateStr === '2027-02-05',
+      `getWeekDateRange clamps partial Week 0 active dates (28–29 Jan) while keeping strict Monday–Friday boundaries`
+    );
+
+    // 15C. Timetable Week A / Week B choice for Week 0 + Monday-aligned rotation flips
+    state.setTimetableCycleWeeks(2);
+    state.setWeekZeroCycleWeek(1); // Week 0 = Week A
+    assert(
+      TimetableManager.getWeekCycleNumber('2027-01-28') === 1 &&
+      TimetableManager.getWeekCycleNumber('2027-01-29') === 1 &&
+      TimetableManager.getWeekCycleNumber('2027-02-01') === 2 &&
+      TimetableManager.getWeekCycleNumber('2027-02-05') === 2,
+      `When Week 0 = Week A: Thu–Fri Week 0 is Week A (1) and rotation flips cleanly on Monday 1 Feb to Week B (2)`
+    );
+
+    state.setWeekZeroCycleWeek(2); // Week 0 = Week B (so Week 1 = Week A!)
+    assert(
+      TimetableManager.getWeekCycleNumber('2027-01-28') === 2 &&
+      TimetableManager.getWeekCycleNumber('2027-02-01') === 1 &&
+      TimetableManager.getWeekCycleNumber('2027-02-08') === 2,
+      `When Week 0 = Week B: Thu–Fri Week 0 is Week B (2), full Week 1 is Week A (1), and Week 2 is Week B (2)`
+    );
+
+    // 15D. If Term 1 starts on a full Monday, Week 0 automatically disables
+    t1.startDate = '2027-02-01'; // Monday
+    assert(
+      TermManager.isTermPartialStartWeek(t1) === false &&
+      TermManager.isTerm1WeekZeroEnabled(t1) === false &&
+      TermManager.getTermWeekNumbers(t1)[0] === 1,
+      `When Term 1 starts on a Monday, partial-week Week 0 mode automatically deactivates and numbering starts at Week 1`
+    );
+  } finally {
+    state.data.terms = origTerms;
+    state.setTimetableCycleWeeks(origCycleWeeks);
+    state.setWeekZeroCycleWeek(origW0Cycle);
+  }
+}
+
 console.log(`\n==========================================`);
 console.log(`Test Results: ${passes} PASSED, ${fails} FAILED`);
 console.log(`==========================================\n`);

@@ -131,12 +131,7 @@ export const HomeworkUI = {
     const currentTerm = TermManager.getTermForDate(currentDate) || state.terms[0];
     if (currentTerm) {
       this.selectedTermId = currentTerm.id;
-      const termStart = TermManager.parseLocalDate(currentTerm.startDate);
-      const curr = TermManager.parseLocalDate(currentDate);
-      if (termStart && curr) {
-        const diffDays = Math.round((curr - termStart) / (1000 * 60 * 60 * 24));
-        this.selectedWeekNum = Math.max(1, Math.min(TermManager.getTermWeeks(currentTerm), Math.floor(diffDays / 7) + 1));
-      }
+      this.selectedWeekNum = TermManager.getWeekNumberForDate(currentTerm, currentDate);
     }
 
     try {
@@ -144,7 +139,8 @@ export const HomeworkUI = {
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.get('testSeed') === '1') {
           this.selectedTermId = 't1';
-          this.selectedWeekNum = 1;
+          const t1 = state.terms.find(t => t.id === 't1') || state.terms[0];
+          this.selectedWeekNum = t1 ? TermManager.getTermWeekNumbers(t1)[0] : 1;
           this.selectedClassId = 'c_white';
         }
       }
@@ -186,35 +182,37 @@ export const HomeworkUI = {
     }).join('');
 
     const term = state.terms.find(t => t.id === this.selectedTermId) || state.terms[0];
-    const totalWeeks = term ? TermManager.getTermWeeks(term) : 10;
-
-    let weekHtml = '';
-    for (let w = 1; w <= totalWeeks; w++) {
-      const selected = w === this.selectedWeekNum ? 'selected' : '';
-      weekHtml += `<option value="${w}" ${selected}>Week ${w}</option>`;
+    const weekNums = term ? TermManager.getTermWeekNumbers(term) : [1];
+    if (!weekNums.includes(this.selectedWeekNum)) {
+      this.selectedWeekNum = weekNums[0];
     }
-    weekSelect.innerHTML = weekHtml;
+
+    weekSelect.innerHTML = weekNums.map(w => {
+      const selected = w === this.selectedWeekNum ? 'selected' : '';
+      return `<option value="${w}" ${selected}>Week ${w}</option>`;
+    }).join('');
   },
 
   getSelectedWeekDateRange() {
     const term = state.terms.find(t => t.id === this.selectedTermId) || state.terms[0];
     if (!term) return { startDateStr: '', endDateStr: '', label: '' };
 
-    const termStart = TermManager.parseLocalDate(term.startDate);
-    if (!termStart) return { startDateStr: '', endDateStr: '', label: '' };
+    const weekNums = TermManager.getTermWeekNumbers(term);
+    if (!weekNums.includes(this.selectedWeekNum)) {
+      this.selectedWeekNum = weekNums[0];
+    }
 
-    const weekStart = new Date(termStart);
-    weekStart.setDate(termStart.getDate() + (this.selectedWeekNum - 1) * 7);
+    const range = TermManager.getWeekDateRange(term, this.selectedWeekNum);
+    if (!range.mondayDate) return { startDateStr: '', endDateStr: '', label: '' };
 
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekStart.getDate() + 4);
+    const startDateStr = range.mondayDateStr;
+    const endDateStr = range.fridayDateStr;
+    const dispStart = range.activeStartDateStr || startDateStr;
+    const dispEnd = range.activeEndDateStr || endDateStr;
 
-    const startDateStr = TermManager.formatLocalDate(weekStart);
-    const endDateStr = TermManager.formatLocalDate(weekEnd);
+    const label = `${term.name}, Week ${this.selectedWeekNum} (${TermManager.formatDisplayDate(dispStart)} - ${TermManager.formatDisplayDate(dispEnd)})`;
 
-    const label = `${term.name}, Week ${this.selectedWeekNum} (${TermManager.formatDisplayDate(startDateStr)} - ${TermManager.formatDisplayDate(endDateStr)})`;
-
-    return { startDateStr, endDateStr, label, weekStart, weekEnd };
+    return { startDateStr, endDateStr, label, weekStart: range.mondayDate, weekEnd: range.fridayDate };
   },
 
   getScheduledLessonsForSelectedWeek() {
@@ -1437,14 +1435,19 @@ export const HomeworkUI = {
   },
 
   navigateToPrevWeek() {
-    if (this.selectedWeekNum > 1) {
+    const term = state.terms.find(t => t.id === this.selectedTermId) || state.terms[0];
+    const weekNums = term ? TermManager.getTermWeekNumbers(term) : [1];
+    const minWeek = weekNums[0];
+
+    if (this.selectedWeekNum > minWeek) {
       this.selectedWeekNum--;
     } else {
       const termIdx = state.terms.findIndex(t => t.id === this.selectedTermId);
       if (termIdx > 0) {
         const prevTerm = state.terms[termIdx - 1];
+        const prevNums = TermManager.getTermWeekNumbers(prevTerm);
         this.selectedTermId = prevTerm.id;
-        this.selectedWeekNum = TermManager.getTermWeeks(prevTerm);
+        this.selectedWeekNum = prevNums[prevNums.length - 1];
       }
     }
     this.renderTermAndWeekPicker();
@@ -1453,16 +1456,18 @@ export const HomeworkUI = {
 
   navigateToNextWeek() {
     const term = state.terms.find(t => t.id === this.selectedTermId) || state.terms[0];
-    const maxWeeks = term ? TermManager.getTermWeeks(term) : 10;
+    const weekNums = term ? TermManager.getTermWeekNumbers(term) : [1];
+    const maxWeek = weekNums[weekNums.length - 1];
 
-    if (this.selectedWeekNum < maxWeeks) {
+    if (this.selectedWeekNum < maxWeek) {
       this.selectedWeekNum++;
     } else {
       const termIdx = state.terms.findIndex(t => t.id === this.selectedTermId);
       if (termIdx !== -1 && termIdx < state.terms.length - 1) {
         const nextTerm = state.terms[termIdx + 1];
+        const nextNums = TermManager.getTermWeekNumbers(nextTerm);
         this.selectedTermId = nextTerm.id;
-        this.selectedWeekNum = 1;
+        this.selectedWeekNum = nextNums[0];
       }
     }
     this.renderTermAndWeekPicker();
@@ -1680,7 +1685,8 @@ export const HomeworkUI = {
     if (termSelect) {
       termSelect.addEventListener('change', (e) => {
         this.selectedTermId = e.target.value;
-        this.selectedWeekNum = 1;
+        const nextTerm = state.terms.find(t => t.id === this.selectedTermId) || state.terms[0];
+        this.selectedWeekNum = nextTerm ? TermManager.getTermWeekNumbers(nextTerm)[0] : 1;
         this.renderTermAndWeekPicker();
         this.renderMainContent();
       });

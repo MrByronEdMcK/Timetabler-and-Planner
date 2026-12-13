@@ -156,8 +156,9 @@ assert(
   `Whiteboard title displays clean class name "${elements['whiteboard-modal-title'].textContent}" without "Classwork & Homework —"`
 );
 assert(
-  elements['whiteboard-modal-subtitle'].textContent.includes('Term 1, Week 1'),
-  `Whiteboard subtitle displays term, week, and dates ("${elements['whiteboard-modal-subtitle'].textContent}")`
+  elements['whiteboard-modal-subtitle'].textContent.includes('Term 1, Week 1') &&
+  !elements['whiteboard-modal-subtitle'].textContent.includes('Sun,'),
+  `Whiteboard subtitle displays strict Monday–Friday bounded dates without bleeding into Sunday ("${elements['whiteboard-modal-subtitle'].textContent}")`
 );
 assert(
   elements['whiteboard-modal-body'].innerHTML.includes('whiteboard-lisc-grid') &&

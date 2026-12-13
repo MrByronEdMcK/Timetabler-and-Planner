@@ -1669,8 +1669,8 @@ def run():
 
     # 2. Non-destructive lesson merging with "Merged: {Title 1}, {Title 2}"
     runner.assert_true('buildMergedLessonObject(l1, l2' in sched_js, 'js/scheduler.js implements buildMergedLessonObject')
-    runner.assert_true('`Merged: ${l1.title}, ${l2.title}`' in sched_js, 'js/scheduler.js formats merged lesson titles as "Merged: {Title 1}, {Title 2}"')
-    runner.assert_true('`=== 1. ${l1.title} ===\\n${notes1}\\n\\n=== 2. ${l2.title} ===\\n${notes2}`' in sched_js, 'js/scheduler.js splits merged teaching notes by lesson with titling')
+    runner.assert_true('`Merged: ${mergedTitles.join(\', \')}`' in sched_js or '`Merged: ${l1.title}, ${l2.title}`' in sched_js, 'js/scheduler.js formats merged lesson titles as "Merged: {Title 1}, {Title 2}"')
+    runner.assert_true('`=== ${idx + 1}. ${part.title} ===\\n${part.notes}`' in sched_js or '`=== 1. ${l1.title} ===\\n${notes1}\\n\\n=== 2. ${l2.title} ===\\n${notes2}`' in sched_js, 'js/scheduler.js splits merged teaching notes by lesson with titling')
     runner.assert_true('applyManualScheduleAdjustments(' in sched_js, 'js/scheduler.js implements non-destructive applyManualScheduleAdjustments')
     runner.assert_true('unmergeLessons(' in sched_js, 'js/scheduler.js implements unmergeLessons')
     runner.assert_true('restoreRevisionLesson(' in sched_js, 'js/scheduler.js implements restoreRevisionLesson')
@@ -1748,6 +1748,37 @@ def run():
     runner.assert_true('id="modal-delete-curriculum-backdrop"' in idx_html, 'index.html includes styled #modal-delete-curriculum-backdrop confirmation modal')
     runner.assert_true('id="chk-del-preserve-locked"' in idx_html and 'id="chk-del-keep-floats"' in idx_html and 'id="chk-del-apply-linked"' in idx_html, 'Confirmation modal includes Lock Threshold, Keep Floats, and Linked Classes checkboxes')
     runner.assert_true('deleteCurriculumScope(' in lesson_ui_code and 'getLockedTaughtLessonIds(' in lesson_ui_code, 'lessonUI.js implements deleteCurriculumScope and Lock Threshold lesson detection')
+
+    # -------------------------------------------------------------------------
+    # TEST 42: Multi-Feature Untitled .docx Detection, Chronological Cascade & Revision Task Merging
+    # -------------------------------------------------------------------------
+    print("\nTest 42: Multi-Feature Untitled .docx Detection, Chronological Cascade & Revision Task Merging")
+    with open('js/curriculumImport/fieldParser.js', 'r', encoding='utf-8') as f:
+        fp_code = f.read()
+    with open('js/curriculumImport/sequenceMatcher.js', 'r', encoding='utf-8') as f:
+        sm_code = f.read()
+    with open('js/ui/conflictModal.js', 'r', encoding='utf-8') as f:
+        cm_code = f.read()
+    runner.assert_true('analyzeRowLessonFeatures(' in fp_code and 'isLessonIndexCol0(' in fp_code, 'fieldParser.js implements multi-feature untitled lesson analyzer')
+    runner.assert_true('applyChronologicalFallback(' in sm_code and 'cascadeChronologicalFromAnchor(' in sm_code, 'sequenceMatcher.js implements chronological fallback and downstream anchor cascade')
+    runner.assert_true('lessonHasTasks(' in sched_js and 'findRevisionMergeTarget(' in sched_js, 'scheduler.js merges task-bearing revision lessons into adjacent non-test lessons instead of omitting')
+    runner.assert_true('findRevisionMergeTarget(' in cm_code, 'conflictModal.js offers adjacent merge instead of omit when a revision lesson has tasks')
+
+    # -------------------------------------------------------------------------
+    # TEST 43: Monday-Aligned Week Separation & Term 1 "Week 0" + Week A/B Selector
+    # -------------------------------------------------------------------------
+    print("\nTest 43: Monday-Aligned Week Separation & Term 1 'Week 0' + Week A/B Selector")
+    with open('js/termManager.js', 'r', encoding='utf-8') as f:
+        tm_code = f.read()
+    with open('js/timetableManager.js', 'r', encoding='utf-8') as f:
+        ttm_code = f.read()
+    with open('js/ui/timetableUI.js', 'r', encoding='utf-8') as f:
+        ttui_code = f.read()
+    runner.assert_true('getMondayOfDate(' in tm_code and 'isTerm1WeekZeroEnabled(' in tm_code and 'getWeekNumberForDate(' in tm_code, 'termManager.js implements canonical Monday-aligned week & Week 0 helpers')
+    runner.assert_true('term-week-zero-checkbox' in cal_js, 'calendarUI.js renders "Week 0" checkbox on Term 1 when starting mid-week')
+    runner.assert_true('id="timetable-week0-cycle-controls"' in idx_html and 'chk-week0-cycle' in ttui_code, 'timetableUI.js & index.html provide Week 0 (Week A / Week B) checkboxes in Timetable Rotation view')
+    runner.assert_true('weekZeroCycleWeek' in st_js and 'weekZeroCycleWeek' in ttm_code, 'state.js and timetableManager.js persist and apply Week 0 cycle rotation selection')
+    runner.assert_true('TermManager.getWeekNumberForDate(' in lesson_ui_code, 'lessonUI.js Assessment/Pin Slot picker groups slots strictly by Monday-aligned calendar weeks')
 
     print('\n==================================================')
     print(f'Test Results: {runner.passes} PASSED, {runner.fails} FAILED')

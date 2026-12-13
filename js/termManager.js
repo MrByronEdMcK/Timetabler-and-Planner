@@ -42,15 +42,52 @@ export const TermManager = {
   },
 
   /**
-   * Calculate exact number of school weeks between start and end dates.
-   * School weeks align to Monday-Friday in Australian schools.
+   * Returns a local noon Date object snapped to Monday of the given date's calendar week.
+   */
+  getMondayOfDate(dateOrStr) {
+    const d = this.parseLocalDate(dateOrStr);
+    if (!d) return null;
+    const dayOfWeek = d.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+    const diffToMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
+    const mon = new Date(d);
+    mon.setDate(mon.getDate() + diffToMon);
+    return mon;
+  },
+
+  /**
+   * Returns true if `term` is Term 1 (the first term of the academic year).
+   */
+  isTerm1(term) {
+    if (!term) return false;
+    if (term.id === 't1') return true;
+    return Boolean(Array.isArray(state.terms) && state.terms.length > 0 && state.terms[0].id === term.id);
+  },
+
+  /**
+   * Returns true if `term.startDate` begins mid-week (Tuesday through Friday), forming an incomplete first school week.
+   */
+  isTermPartialStartWeek(term) {
+    if (!term || !term.startDate) return false;
+    const dow = this.getDayOfWeek(term.startDate); // 1=Mon .. 5=Fri, 6=Sat, 7=Sun
+    return dow >= 2 && dow <= 5;
+  },
+
+  /**
+   * Returns true if Term 1 begins with an incomplete week AND the user enabled labeling it "Week 0".
+   */
+  isTerm1WeekZeroEnabled(term) {
+    return Boolean(this.isTerm1(term) && this.isTermPartialStartWeek(term) && term.startWithWeekZero);
+  },
+
+  /**
+   * Calculate exact number of Monday–Friday calendar weeks between start and end dates.
    */
   calculateTermWeeks(startDateStr, endDateStr) {
     return calculateTermWeeks(startDateStr, endDateStr);
   },
 
   /**
-   * Get the week count for a term object, dynamically computed if start/end dates exist.
+   * Get the total count of calendar weeks in a term object.
    */
   getTermWeeks(term) {
     if (!term) return 10;
@@ -60,6 +97,98 @@ export const TermManager = {
       return computed;
     }
     return term.weeks || 10;
+  },
+
+  /**
+   * Returns the ordered list of display week numbers for a term:
+   * - `[0, 1, ..., N - 1]` when Term 1 has "Week 0" enabled on a partial start week
+   * - `[1, 2, ..., N]` otherwise
+   */
+  getTermWeekNumbers(term) {
+    const totalCalendarWeeks = this.getTermWeeks(term);
+    const hasWeekZero = this.isTerm1WeekZeroEnabled(term);
+    const nums = [];
+    for (let i = 0; i < totalCalendarWeeks; i++) {
+      nums.push(hasWeekZero ? i : (i + 1));
+    }
+    return nums.length > 0 ? nums : [1];
+  },
+
+  /**
+   * Returns the 0-based Monday-aligned calendar week offset (0, 1, 2, ...) of `dateStr` within `term`.
+   * Because both `term.startDate` and `dateStr` snap to their calendar week's Monday,
+   * week boundaries NEVER cross a weekend!
+   */
+  getTermWeekOffsetForDate(term, dateStr) {
+    if (!term || !term.startDate || !dateStr) return 0;
+    const monStart = this.getMondayOfDate(term.startDate);
+    const monTarget = this.getMondayOfDate(dateStr);
+    if (!monStart || !monTarget) return 0;
+    const diffDays = Math.round((monTarget - monStart) / (1000 * 60 * 60 * 24));
+    return Math.max(0, Math.floor(diffDays / 7));
+  },
+
+  /**
+   * Returns the display week number (`0..N-1` when Week 0 enabled, else `1..N`) for `dateStr` within `term`.
+   */
+  getWeekNumberForDate(term, dateStr) {
+    const offset = this.getTermWeekOffsetForDate(term, dateStr);
+    const totalCalendarWeeks = this.getTermWeeks(term);
+    const clampedOffset = Math.max(0, Math.min(totalCalendarWeeks - 1, offset));
+    return this.isTerm1WeekZeroEnabled(term) ? clampedOffset : (clampedOffset + 1);
+  },
+
+  /**
+   * Returns the strict Monday–Friday boundary dates (plus active term-clamped dates) for `(term, weekNum)`.
+   */
+  getWeekDateRange(term, weekNum) {
+    if (!term || !term.startDate) {
+      return {
+        mondayDate: null,
+        fridayDate: null,
+        mondayDateStr: '',
+        fridayDateStr: '',
+        activeStartDateStr: '',
+        activeEndDateStr: ''
+      };
+    }
+    const hasWeekZero = this.isTerm1WeekZeroEnabled(term);
+    const weekOffset = Math.max(0, hasWeekZero ? Number(weekNum) : (Number(weekNum) - 1));
+    const monStart = this.getMondayOfDate(term.startDate);
+    if (!monStart) {
+      return {
+        mondayDate: null,
+        fridayDate: null,
+        mondayDateStr: '',
+        fridayDateStr: '',
+        activeStartDateStr: '',
+        activeEndDateStr: ''
+      };
+    }
+
+    const mondayDate = new Date(monStart);
+    mondayDate.setDate(mondayDate.getDate() + weekOffset * 7);
+    const fridayDate = new Date(mondayDate);
+    fridayDate.setDate(fridayDate.getDate() + 4);
+
+    const mondayDateStr = this.formatLocalDate(mondayDate);
+    const fridayDateStr = this.formatLocalDate(fridayDate);
+
+    const activeStartDateStr = (term.startDate && term.startDate > mondayDateStr && term.startDate <= fridayDateStr)
+      ? term.startDate
+      : mondayDateStr;
+    const activeEndDateStr = (term.endDate && term.endDate < fridayDateStr && term.endDate >= mondayDateStr)
+      ? term.endDate
+      : fridayDateStr;
+
+    return {
+      mondayDate,
+      fridayDate,
+      mondayDateStr,
+      fridayDateStr,
+      activeStartDateStr,
+      activeEndDateStr
+    };
   },
 
   /**

@@ -21,6 +21,7 @@ import {
 } from '../js/curriculumImport/tableClassifier.js';
 import {
   matchLessonsToExistingSequence,
+  cascadeChronologicalFromAnchor,
   applyEnrichmentToLessons
 } from '../js/curriculumImport/sequenceMatcher.js';
 import { state, normalizeClassworkItem, sanitizeLessonPlans } from '../js/state.js';
@@ -723,6 +724,167 @@ assert(
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
   }
+}
+
+// =========================================================================
+// SUITE 7: Robust Multi-Feature Detection of Untitled & Low-Marker .docx Rows
+// =========================================================================
+console.log('\nSuite 7: Robust Multi-Feature Detection of Untitled & Low-Marker .docx Rows');
+{
+  // 7A. Short untitled row (< 80 chars) with only 1 section marker ("Lesson Plan:")
+  const shortSingleMarkerRow = {
+    cells: [
+      { plainText: '', gridSpan: 1 },
+      { plainText: 'Lesson Plan:\nComplete Worksheet 4', gridSpan: 1 },
+      { plainText: '', gridSpan: 1 }
+    ]
+  };
+  const clsShort1 = classifyCurriculumRow(shortSingleMarkerRow);
+  const parsedShort1 = parseMiddleColumnLessonCell(shortSingleMarkerRow.cells[1].plainText);
+  assert(
+    clsShort1.kind === 'LESSON' &&
+    parsedShort1.rawTitle === 'Untitled Lesson' &&
+    parsedShort1.classwork.length === 1 &&
+    parsedShort1.classwork[0].work.includes('Worksheet 4'),
+    `Short untitled row with only "Lesson Plan:" marker is classified as LESSON ("Untitled Lesson") with task extracted`
+  );
+
+  // 7B. Completely headerless & unnumbered untitled row with implicit LI + SC + Task
+  const implicitUntitledRow = {
+    cells: [
+      { plainText: '', gridSpan: 1 },
+      {
+        plainText: 'To investigate linear graphs\nI can plot y = mx + c\nComplete Ex 5C Q1-6',
+        gridSpan: 1
+      },
+      { plainText: '', gridSpan: 1 }
+    ]
+  };
+  const clsImplicit = classifyCurriculumRow(implicitUntitledRow);
+  const parsedImplicit = parseMiddleColumnLessonCell(implicitUntitledRow.cells[1].plainText);
+  assert(
+    clsImplicit.kind === 'LESSON' &&
+    parsedImplicit.rawTitle === 'Untitled Lesson' &&
+    parsedImplicit.learningIntentions[0] === 'To investigate linear graphs' &&
+    parsedImplicit.successCriteria[0] === 'I can plot y = mx + c' &&
+    parsedImplicit.classwork[0].work === '5C: Q1-6',
+    `Headerless, unnumbered untitled row with implicit LI + SC + Task is classified as LESSON ("Untitled Lesson") without swallowing LI into title`
+  );
+
+  // 7C. Abbreviated markers ("LI:", "SC:", "Classwork:") and blank "Topic:" line
+  const abbrevRow = {
+    cells: [
+      { plainText: 'Lesson 7', gridSpan: 1 },
+      {
+        plainText: 'Topic:\nLI: To factorise quadratics\nSC: I can factorise monic trinomials\nClasswork: Complete Ex 7B Q1-8',
+        gridSpan: 1
+      },
+      { plainText: '', gridSpan: 1 }
+    ]
+  };
+  const clsAbbrev = classifyCurriculumRow(abbrevRow);
+  const parsedAbbrev = parseMiddleColumnLessonCell(abbrevRow.cells[1].plainText);
+  assert(
+    clsAbbrev.kind === 'LESSON' &&
+    parsedAbbrev.rawTitle === 'Untitled Lesson' &&
+    parsedAbbrev.learningIntentions.length === 1 &&
+    parsedAbbrev.successCriteria.length === 1 &&
+    parsedAbbrev.classwork[0].work === '7B: Q1-8',
+    `Abbreviated LI:/SC:/Classwork: headers with blank Topic: line parse cleanly as "Untitled Lesson"`
+  );
+
+  // 7D. Multi-line (> 80 chars) row with Col 0 lesson range ("5-6") and 0 headers -> LESSON (not OPTIONAL_BANK)
+  const numberedLongHeaderlessRow = {
+    cells: [
+      { plainText: '5-6', gridSpan: 1 },
+      {
+        plainText: 'Complete the investigation handout on quadratic parabolas and submit your plotted graphs before Friday.',
+        gridSpan: 1
+      },
+      { plainText: 'Allow calculators', gridSpan: 1 }
+    ]
+  };
+  assert(
+    classifyCurriculumRow(numberedLongHeaderlessRow).kind === 'LESSON',
+    `Numbered Col 0 ("5-6") multi-line headerless row (>= 80 chars) is classified as LESSON instead of OPTIONAL_BANK`
+  );
+
+  // 7E. Unit Dividers and Optional Banks remain strictly distinct (zero false positives)
+  const trueUnitDivider = {
+    cells: [
+      { plainText: '', gridSpan: 1 },
+      { plainText: 'Measurement & Geometry', gridSpan: 1, isAllBold: true },
+      { plainText: '4 weeks', gridSpan: 1 }
+    ]
+  };
+  const trueOptionalBank = {
+    cells: [
+      { plainText: '', gridSpan: 1 },
+      { plainText: 'OPTIONAL PUZZLES FOR EXTENSION\n1. KenKen\n2. Magic Squares', gridSpan: 1 },
+      { plainText: '', gridSpan: 1 }
+    ]
+  };
+  assert(
+    classifyCurriculumRow(trueUnitDivider).kind === 'UNIT_DIVIDER' &&
+    classifyCurriculumRow(trueOptionalBank).kind === 'OPTIONAL_BANK',
+    `Unit dividers and optional puzzle banks remain accurately classified without false positives`
+  );
+}
+
+// =========================================================================
+// SUITE 8: Chronological Fallback & Downstream Anchor Cascading
+// =========================================================================
+console.log('\nSuite 8: Chronological Fallback & Downstream Anchor Cascading');
+{
+  const existingSeqChrono = [
+    { id: 'c_1', title: '2A', unit: 'Quadratics' },                  // Exact -> d_1
+    { id: 'c_fl', title: '🎈 Float', unit: 'Quadratics', isFloat: true }, // Float preserved
+    { id: 'c_2', title: 'Warmup Activity', unit: 'Quadratics' },     // Unsure -> Chrono (d_2)
+    { id: 'c_3', title: 'Parabola Graphs', unit: 'Quadratics' },     // Fuzzy (~50% token match) -> d_4 ("Sketching Parabolas")
+    { id: 'c_4', title: 'Card Sort', unit: 'Quadratics' },           // Unsure -> Chrono (d_5)
+    { id: 'c_5', title: '2F', unit: 'Quadratics' }                   // Exact -> d_6
+  ];
+
+  const docxLessonsChrono = [
+    { importId: 'd_1', included: true, unit: 'Quadratics', rawTitle: 'Quadratics Intro - 2A', title: 'Quadratics Intro - 2A', exerciseCodeInfo: extractExerciseCodeInfo('2A') },
+    { importId: 'd_2', included: true, unit: 'Quadratics', rawTitle: 'Untitled Lesson', title: 'Untitled Lesson', exerciseCodeInfo: extractExerciseCodeInfo('') },
+    { importId: 'd_3', included: true, unit: 'Quadratics', rawTitle: 'Untitled Lesson', title: 'Untitled Lesson', exerciseCodeInfo: extractExerciseCodeInfo('') },
+    { importId: 'd_4', included: true, unit: 'Quadratics', rawTitle: 'Sketching Parabolas', title: 'Sketching Parabolas', exerciseCodeInfo: extractExerciseCodeInfo('') },
+    { importId: 'd_5', included: true, unit: 'Quadratics', rawTitle: 'Untitled Lesson', title: 'Untitled Lesson', exerciseCodeInfo: extractExerciseCodeInfo('') },
+    { importId: 'd_6', included: true, unit: 'Quadratics', rawTitle: 'Applications - 2F', title: 'Applications - 2F', exerciseCodeInfo: extractExerciseCodeInfo('2F') }
+  ];
+
+  const chronoRes = matchLessonsToExistingSequence(existingSeqChrono, docxLessonsChrono);
+
+  assert(
+    chronoRes.mappings[0].matchedDocxId === 'd_1' && chronoRes.mappings[0].confidence === 'exact' &&
+    chronoRes.mappings[1].isFloatPreserved === true &&
+    chronoRes.mappings[2].matchedDocxId === 'd_2' && chronoRes.mappings[2].confidence === 'chronological' &&
+    chronoRes.mappings[3].matchedDocxId === 'd_4' && chronoRes.mappings[3].confidence === 'fuzzy' &&
+    chronoRes.mappings[4].matchedDocxId === 'd_5' && chronoRes.mappings[4].confidence === 'chronological' &&
+    chronoRes.mappings[5].matchedDocxId === 'd_6' && chronoRes.mappings[5].confidence === 'exact',
+    `Auto-matcher fills unsure/untitled rows in chronological order (d_2, d_5) around Exact and Fuzzy matches`
+  );
+
+  // Now simulate user manually mapping row 0 (or a prior row) to 'd_2' instead of 'd_1':
+  // Downstream chronological row 2 ('Intro Activity') must shift to 'd_3',
+  // existing Fuzzy row 3 ('d_4') MUST BE LEFT ALONE,
+  // chronological row 4 ('Card Sort') stays 'd_5',
+  // and Exact anchor row 5 ('d_6') stops the cascade untouched!
+  chronoRes.mappings[0].matchedDocxId = 'd_2';
+  chronoRes.mappings[0].matchedDocxLesson = docxLessonsChrono[1];
+  chronoRes.mappings[0].confidence = 'manual';
+
+  cascadeChronologicalFromAnchor(chronoRes.mappings, docxLessonsChrono, 0);
+
+  assert(
+    chronoRes.mappings[0].matchedDocxId === 'd_2' && chronoRes.mappings[0].confidence === 'manual' &&
+    chronoRes.mappings[2].matchedDocxId === 'd_3' && chronoRes.mappings[2].confidence === 'chronological' &&
+    chronoRes.mappings[3].matchedDocxId === 'd_4' && chronoRes.mappings[3].confidence === 'fuzzy' &&
+    chronoRes.mappings[4].matchedDocxId === 'd_5' && chronoRes.mappings[4].confidence === 'chronological' &&
+    chronoRes.mappings[5].matchedDocxId === 'd_6' && chronoRes.mappings[5].confidence === 'exact',
+    `Manual mapping on a prior lesson cascades chronological continuation (d_2 -> d_3), leaves Fuzzy (d_4) untouched, continues (d_5), and stops at Exact anchor (d_6)`
+  );
 }
 
 console.log(`\n==========================================`);

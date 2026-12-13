@@ -1220,12 +1220,8 @@ export const LessonUI = {
     const updateWeeks = () => {
       const termId = termSelect.value;
       const term = state.terms.find(t => t.id === termId) || state.terms[0];
-      const numWeeks = term ? TermManager.getTermWeeks(term) : 10;
-      let weekHtml = '';
-      for (let w = 1; w <= numWeeks; w++) {
-        weekHtml += `<option value="${w}">Week ${w}</option>`;
-      }
-      weekSelect.innerHTML = weekHtml;
+      const weekNums = term ? TermManager.getTermWeekNumbers(term) : [1];
+      weekSelect.innerHTML = weekNums.map(w => `<option value="${w}">Week ${w}</option>`).join('');
       this.updateTestSlotsForSelectedTermAndWeek();
     };
 
@@ -1243,17 +1239,11 @@ export const LessonUI = {
     const termId = termSelect.value;
     const weekNum = parseInt(weekSelect.value, 10);
     const classId = this.selectedClassId;
+    const term = state.terms.find(t => t.id === termId);
 
     const availableSlots = Scheduler.getAvailableSlots(classId).filter(s => {
-      if (s.termId !== termId) return false;
-      const term = state.terms.find(t => t.id === termId);
-      if (!term) return false;
-      const termStart = TermManager.parseLocalDate(term.startDate);
-      const slotDate = TermManager.parseLocalDate(s.date);
-      if (!termStart || !slotDate) return false;
-      const diffDays = Math.round((slotDate - termStart) / (1000 * 60 * 60 * 24));
-      const slotWeekNum = Math.floor(diffDays / 7) + 1;
-      return slotWeekNum === weekNum;
+      if (s.termId !== termId || !term) return false;
+      return TermManager.getWeekNumberForDate(term, s.date) === weekNum;
     });
 
     if (availableSlots.length === 0) {
@@ -1282,14 +1272,11 @@ export const LessonUI = {
         if (termSelect) termSelect.value = found.termId;
 
         const term = state.terms.find(t => t.id === found.termId);
-        if (term) {
-          const termStart = TermManager.parseLocalDate(term.startDate);
-          const slotDate = TermManager.parseLocalDate(found.date);
-          if (termStart && slotDate) {
-            const diffDays = Math.round((slotDate - termStart) / (1000 * 60 * 60 * 24));
-            const slotWeekNum = Math.floor(diffDays / 7) + 1;
-            if (weekSelect) weekSelect.value = slotWeekNum;
-          }
+        if (term && weekSelect) {
+          const weekNums = TermManager.getTermWeekNumbers(term);
+          weekSelect.innerHTML = weekNums.map(w => `<option value="${w}">Week ${w}</option>`).join('');
+          const slotWeekNum = TermManager.getWeekNumberForDate(term, found.date);
+          weekSelect.value = String(slotWeekNum);
         }
         this.updateTestSlotsForSelectedTermAndWeek(selectedSlotKey);
       }

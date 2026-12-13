@@ -3,6 +3,7 @@
    ========================================================================== */
 
 import { state, getClassCellStyles, escapeHtml, showToastNotification } from '../state.js';
+import { TermManager } from '../termManager.js';
 import { TimetableManager, formatTimeRange, getWeekLetter } from '../timetableManager.js';
 
 function triggerRefresh(force = false, isScheduleEdit = true) {
@@ -197,12 +198,16 @@ export const TimetableUI = {
     if (!container) return;
 
     const cycleWeeks = state.timetableCycleWeeks || 2;
-    let html = '';
+    const term1 = Array.isArray(state.terms) && state.terms.length > 0 ? state.terms[0] : null;
+    const showWeekZeroSelector = Boolean(term1 && TermManager.isTerm1WeekZeroEnabled(term1) && cycleWeeks > 1);
+    const activeW0Cycle = Math.max(1, Math.min(cycleWeeks, state.weekZeroCycleWeek || 1));
 
+    let html = '';
     for (let w = 1; w <= cycleWeeks; w++) {
       const label = getWeekLetter(w);
       const activeClass = w === this.currentWeekTab ? 'active' : '';
-      html += `<button class="week-tab-btn ${activeClass}" data-week="${w}">${escapeHtml(label)}</button>`;
+      const w0Tag = (showWeekZeroSelector && w === activeW0Cycle) ? ' (Week 0)' : '';
+      html += `<button class="week-tab-btn ${activeClass}" data-week="${w}">${escapeHtml(label + w0Tag)}</button>`;
     }
 
     container.innerHTML = html;
@@ -210,6 +215,28 @@ export const TimetableUI = {
     const cycleSelect = document.getElementById('timetable-cycle-select');
     if (cycleSelect) {
       cycleSelect.value = cycleWeeks;
+    }
+
+    const w0Container = document.getElementById('timetable-week0-cycle-controls');
+    if (w0Container) {
+      if (showWeekZeroSelector) {
+        let checkboxesHtml = `<span style="font-size:0.8rem; font-weight:800; color:var(--primary);">Week 0 Timetable:</span>`;
+        for (let w = 1; w <= cycleWeeks; w++) {
+          const letterLabel = getWeekLetter(w);
+          const isChecked = (w === activeW0Cycle) ? 'checked' : '';
+          checkboxesHtml += `
+            <label style="display:inline-flex; align-items:center; gap:0.35rem; font-size:0.81rem; font-weight:700; color:var(--text-main); cursor:pointer; margin:0;">
+              <input type="checkbox" class="chk-week0-cycle" data-cycle-week="${w}" ${isChecked}>
+              <span>${escapeHtml(letterLabel)}</span>
+            </label>
+          `;
+        }
+        w0Container.innerHTML = checkboxesHtml;
+        w0Container.style.display = 'flex';
+      } else {
+        w0Container.innerHTML = '';
+        w0Container.style.display = 'none';
+      }
     }
   },
 
@@ -370,6 +397,16 @@ export const TimetableUI = {
         this.currentWeekTab = parseInt(tabBtn.getAttribute('data-week'), 10);
         this.renderWeekTabs();
         this.renderGrid();
+      }
+    });
+
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.classList && e.target.classList.contains('chk-week0-cycle')) {
+        const chosenWeek = parseInt(e.target.getAttribute('data-cycle-week'), 10) || 1;
+        state.setWeekZeroCycleWeek(chosenWeek);
+        this.renderWeekTabs();
+        showToastNotification(`✓ Week 0 set to ${getWeekLetter(state.weekZeroCycleWeek)}`);
+        triggerRefresh(false, true);
       }
     });
 

@@ -18,6 +18,8 @@ import {
 } from '../curriculumImport/tableClassifier.js';
 import {
   matchLessonsToExistingSequence,
+  cascadeChronologicalFromAnchor,
+  recomputeMappingStats,
   applyEnrichmentToLessons
 } from '../curriculumImport/sequenceMatcher.js';
 import { LessonUI } from './lessonUI.js';
@@ -501,7 +503,7 @@ export const DocxImportUI = {
       const subTabsHtml = `
         <div style="display:flex; gap:0.5rem; margin-bottom:0.75rem; flex-wrap:wrap;">
           <button type="button" class="btn btn-sm ${this.step2SubTab === 'primary' ? 'btn-primary' : 'btn-secondary'}" id="btn-step2-subtab-primary">
-            🔗 2. Match Lessons to JSON (${stats.exactCount + stats.fuzzyCount} Matched • ${stats.floatCount} Floats Preserved)
+            🔗 2. Match Lessons to JSON (${stats.exactCount + stats.fuzzyCount + (stats.chronologicalCount || 0)} Matched • ${stats.floatCount} Floats Preserved)
           </button>
           <button type="button" class="btn btn-sm ${this.step2SubTab === 'units' ? 'btn-primary' : 'btn-secondary'}" id="btn-step2-subtab-units">
             🌳 Filter .docx Units &amp; Lessons (${d.includedLessons}/${d.totalLessons} Included)
@@ -659,6 +661,7 @@ export const DocxImportUI = {
       let confBadge = `<span class="docx-conf-badge unmatched">— Unmatched</span>`;
       if (m.confidence === 'exact') confBadge = `<span class="docx-conf-badge exact" title="${escapeHtml(m.reason || '')}">✓ Exact</span>`;
       else if (m.confidence === 'fuzzy') confBadge = `<span class="docx-conf-badge fuzzy" title="${escapeHtml(m.reason || '')}">~ Fuzzy</span>`;
+      else if (m.confidence === 'chronological') confBadge = `<span class="docx-conf-badge chronological" title="${escapeHtml(m.reason || '')}">⏱️ Chrono</span>`;
       else if (m.confidence === 'manual') confBadge = `<span class="docx-conf-badge manual">✎ Manual</span>`;
 
       let optsHtml = `<option value="">— Do Not Merge (Keep Existing JSON Lesson As-Is) —</option>`;
@@ -696,6 +699,7 @@ export const DocxImportUI = {
         <div style="font-size:0.8rem; color:var(--text-muted); display:flex; gap:0.85rem; flex-wrap:wrap;">
           <span><strong>✓ Exact:</strong> ${stats.exactCount}</span>
           <span><strong>~ Fuzzy:</strong> ${stats.fuzzyCount}</span>
+          <span><strong>⏱️ Chronological:</strong> ${stats.chronologicalCount || 0}</span>
           <span><strong>— Unmatched:</strong> ${stats.unmatchedExistingCount}</span>
           <span><strong>🎈 Floats Preserved:</strong> ${stats.floatCount}</span>
         </div>
@@ -1348,16 +1352,21 @@ export const DocxImportUI = {
         const newDocxId = e.target.value || null;
         const mapRow = this.enrichMatchResult?.mappings?.[exIdx];
         if (mapRow) {
+          const activeDocx = (this.parsedResult?.lessons || []).filter(l => l && l.included !== false);
           mapRow.matchedDocxId = newDocxId;
           mapRow.matchedDocxLesson = newDocxId
-            ? (this.parsedResult.lessons.find(l => l.importId === newDocxId) || null)
+            ? (activeDocx.find(l => l.importId === newDocxId) || null)
             : null;
           mapRow.confidence = newDocxId ? 'manual' : 'unmatched';
+          mapRow.manualUnlinked = !newDocxId;
           mapRow.reason = newDocxId ? 'Manually assigned' : 'Manually unlinked';
-          const mappings = this.enrichMatchResult.mappings;
-          this.enrichMatchResult.stats.exactCount = mappings.filter(m => m.confidence === 'exact' || m.confidence === 'manual').length;
-          this.enrichMatchResult.stats.fuzzyCount = mappings.filter(m => m.confidence === 'fuzzy').length;
-          this.enrichMatchResult.stats.unmatchedExistingCount = mappings.filter(m => m.confidence === 'unmatched').length;
+
+          const updated = newDocxId
+            ? cascadeChronologicalFromAnchor(this.enrichMatchResult.mappings, activeDocx, exIdx, { unitOverrides: this.unitOverrides })
+            : recomputeMappingStats(this.enrichMatchResult.mappings, activeDocx);
+          this.enrichMatchResult.stats = updated.stats;
+          this.enrichMatchResult.unmatchedDocxLessons = updated.unmatchedDocxLessons;
+
           this.renderStep2();
           const nextSelect = document.querySelector(`#docx-step2-container .sel-docx-enrich-match[data-ex-idx="${exIdx}"]`);
           if (nextSelect && typeof nextSelect.focus === 'function') {

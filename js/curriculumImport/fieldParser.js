@@ -3,11 +3,16 @@
    Classwork Auto-Classifier & Lesson Flag Heuristics
    ========================================================================== */
 
-const HEADER_WITH_COLON_RE = /(Learning\s+Intentions?\s*:{1,2}|Success\s+Criteria\s*:{1,2}|Lesson\s+Plans?\s*:{1,2})/gi;
-const HEADER_NO_COLON_START_RE = /^\s*(?:[•\-*]\s*)?(Learning\s+Intentions?|Success\s+Criteria|Lesson\s+Plans?)(?:\s*$|\s+(?=(?:To|I\s+can|Can|We|Students|Complete|Read|Watch|Review|Part)\b))/i;
-const HEADER_NO_COLON_GLUED_END_RE = /(?<=[0-9A-Za-z)\].!?])(Learning\s+Intentions?|Success\s+Criteria|Lesson\s+Plans?)\s*$/i;
+const HEADER_WITH_COLON_RE = /(Learning\s+(?:Intentions?|Goals?|Objectives?)\s*:{1,2}|(?<![A-Za-z])L\.?I\.?\s*:{1,2}|Success\s+Criteria\s*:{1,2}|Success\s+Criterion\s*:{1,2}|(?<![A-Za-z])S\.?C\.?\s*:{1,2}|Lesson\s+(?:Plans?|Activities|Outline)\s*:{1,2})/gi;
+const HEADER_NO_COLON_START_RE = /^\s*(?:[•\-*]\s*)?(Learning\s+(?:Intentions?|Goals?|Objectives?)|Success\s+Criteria|Success\s+Criterion|Lesson\s+(?:Plans?|Activities|Outline))(?:\s*$|\s+(?=(?:To|I\s+can|Can|We|Students|Complete|Read|Watch|Review|Part)\b))/i;
+const HEADER_NO_COLON_GLUED_END_RE = /(?<=[0-9A-Za-z)\].!?])(Learning\s+(?:Intentions?|Goals?|Objectives?)|Success\s+Criteria|Success\s+Criterion|Lesson\s+(?:Plans?|Activities|Outline))\s*$/i;
+const ALT_TASK_HEADER_START_RE = /^\s*(?:[•\-*]\s*)?(?:Classwork(?:\s*(?:&|and)\s*Homework)?|Set\s+Work|Lesson\s+Tasks?)\s*:{1,2}\s*(.*)$/i;
 
-const TOPIC_PREFIX_RE = /^\s*Topic(?:\s*:\s*|\s+(?!\d+\b\s*(?:Test|Exam|Revision|Assessment|Quiz)\b))/i;
+const TOPIC_PREFIX_RE = /^\s*Topic(?:\s*:\s*|\s*$|\s+(?!\d+\b\s*(?:Test|Exam|Revision|Assessment|Quiz)\b))/i;
+
+const IMPLICIT_LI_LINE_RE = /^\s*(?:[•\-*–—▪◦]\s*)?(?:To\s+(?:be\s+able\s+to\s+)?[a-z]{3,}\b|We\s+are\s+learning\s+to\b|Students\s+will\s+(?:learn|understand|investigate|explore|apply|develop|be\s+able\s+to)\b)/i;
+const IMPLICIT_SC_LINE_RE = /^\s*(?:[•\-*–—▪◦]\s*)?(?:I\s+can\b|Students\s+can\b|We\s+can\b)/i;
+const IMPLICIT_TASK_LINE_RE = /^\s*(?:[•\-*–—▪◦]\s*)?(?:(?:Complete|Finish|Attempt|Watch|Submit|Work\s+through|Do)\s+.+|\b(?:Ex(?:ercise)?\.?\s*\d{1,2}[A-Z]{0,3}\b.*(?:Q|\d|Review|all|LHS|RHS))|(?:Chapter\s+\d+\s+Review\b.*)|(?:Worksheet\s*#?\d+\b.*))/i;
 
 const BARE_SUBHEADING_RE = /^\s*(?:set\s+questions|questions|tasks?|activities|classwork|homework|part\s+[a-z0-9]+|section\s+[a-z0-9]+|extension)\s*:?\s*$/i;
 
@@ -15,10 +20,10 @@ const FALSE_POSITIVE_TEST_RE = /\b(?:pre[-\s]?test|practice\s+(?:test|exam|asses
 const POSITIVE_TEST_WORD_RE = /\b(?:test|exam|assessment|sac)\b/i;
 
 function classifyHeaderToken(rawHeader) {
-  const lower = String(rawHeader || '').toLowerCase();
-  if (lower.startsWith('learning')) return 'learningIntentions';
-  if (lower.startsWith('success')) return 'successCriteria';
-  if (lower.startsWith('lesson')) return 'lessonPlan';
+  const lower = String(rawHeader || '').trim().toLowerCase();
+  if (lower.startsWith('learning') || /^l\.?i\.?\s*:/.test(lower)) return 'learningIntentions';
+  if (lower.startsWith('success') || /^s\.?c\.?\s*:/.test(lower)) return 'successCriteria';
+  if (lower.startsWith('lesson') || lower.startsWith('classwork') || lower.startsWith('set work')) return 'lessonPlan';
   return null;
 }
 
@@ -30,10 +35,78 @@ export function countLessonFieldMarkers(text) {
   if (!text || typeof text !== 'string') return 0;
   let count = 0;
   if (/(?:^|\n)\s*Topic\b\s*:?/i.test(text)) count++;
-  if (/Learning\s+Intentions?\b/i.test(text)) count++;
-  if (/Success\s+Criteria\b/i.test(text)) count++;
-  if (/Lesson\s+Plans?\b/i.test(text)) count++;
+  if (/Learning\s+(?:Intentions?|Goals?|Objectives?)\b|(?:^|\n)\s*L\.?I\.?\s*:/i.test(text)) count++;
+  if (/Success\s+(?:Criteria|Criterion)\b|(?:^|\n)\s*S\.?C\.?\s*:/i.test(text)) count++;
+  if (/Lesson\s+(?:Plans?|Activities|Outline)\b|(?:^|\n)\s*(?:Classwork(?:\s*(?:&|and)\s*Homework)?|Set\s+Work|Lesson\s+Tasks?)\s*:/i.test(text)) count++;
   return count;
+}
+
+/**
+ * Recognizes Column 0 lesson index labels such as:
+ * "0", "1", "14 Worksheet", "6\nWorksheet", "5-6", "5 & 6", "5/6", "L4", "Lesson 4", "Wk 2 L1", "3 (Double)", "10 Test"
+ * while rejecting bare term/unit/week headers like "Term 1", "Semester 2", "Unit 3", "Week 1".
+ */
+export function isLessonIndexCol0(col0Text = '') {
+  const clean = String(col0Text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return false;
+  if (/^(?:term|semester|unit|topic|module)\s*\d*\s*$/i.test(clean)) return false;
+  if (/^week\s*\d+(?:\s*[-–]\s*\d+)?\s*$/i.test(clean)) return false;
+
+  // Direct numeric lesson index with optional range & qualifier (e.g. "1", "14 Worksheet", "5-6", "5 & 6", "3 (Prac)")
+  if (/^\d+(?:\s*(?:[-–/&]|and|to)\s*\d+)?(?:\s*\(?[a-zA-Z][a-zA-Z\s/#0-9-]{0,24}\)?)?$/i.test(clean)) {
+    return true;
+  }
+  // Prefixed lesson index (e.g. "L4", "Lesson 4", "Lesson 4-5", "Wk 3 L2", "Week 2 Lesson 3")
+  if (/(?:^|\b)(?:lesson|l)\s*#?\d+\b/i.test(clean)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Analyzes multiple explicit and implicit lesson features on a row so untitled or
+ * minimally-labeled lessons are reliably detected without misclassifying unit dividers.
+ */
+export function analyzeRowLessonFeatures(col1CellOrText, col0Text = '', col2Text = '') {
+  const isObj = col1CellOrText && typeof col1CellOrText === 'object';
+  const col1Text = (isObj ? (col1CellOrText.plainText || '') : String(col1CellOrText || '')).trim();
+  const links = isObj && Array.isArray(col1CellOrText.links) ? col1CellOrText.links : [];
+  const lines = col1Text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
+  const markerCount = countLessonFieldMarkers(col1Text);
+  const hasLessonCol0 = isLessonIndexCol0(col0Text);
+  const hasImplicitLi = lines.some(line => IMPLICIT_LI_LINE_RE.test(line));
+  const hasImplicitSc = lines.some(line => IMPLICIT_SC_LINE_RE.test(line));
+  const hasTaskPattern = lines.some(line => IMPLICIT_TASK_LINE_RE.test(line)) ||
+    /\b(?:Ex(?:ercise)?\.?\s*\d{1,2}[A-Z]{1,3}\b|complete\s+(?:and\s+correct\s+)?(?:this|the)\s+(?:worksheet|handout|quiz|test|exam|assessment|task))\b/i.test(col1Text);
+  const hasEmbeddedLinks = links.length > 0;
+  const hasAssessmentInstruction = /^(?:[•\-*–]\s*)?(?:complete|sit|undertake|finish)\s+(?:the\s+)?(?:unit\s+|topic\s+|practice\s+)?(?:test|exam|assessment|sac)\b/i.test(col1Text);
+  const hasTeacherNotes = Boolean(
+    col2Text &&
+    col2Text.trim().length > 0 &&
+    !/^teacher\s+notes?\b(?:\s*\([^)]*\))?\s*:?\s*$/i.test(col2Text.trim()) &&
+    !isBlankTemplateText(col2Text)
+  );
+
+  let implicitSignalCount = 0;
+  if (hasImplicitLi) implicitSignalCount++;
+  if (hasImplicitSc) implicitSignalCount++;
+  if (hasTaskPattern) implicitSignalCount++;
+  if (hasEmbeddedLinks) implicitSignalCount++;
+  if (hasAssessmentInstruction) implicitSignalCount++;
+
+  return {
+    markerCount,
+    hasLessonCol0,
+    hasImplicitLi,
+    hasImplicitSc,
+    hasTaskPattern,
+    hasEmbeddedLinks,
+    hasAssessmentInstruction,
+    hasTeacherNotes,
+    implicitSignalCount,
+    lineCount: lines.length
+  };
 }
 
 /**
@@ -43,9 +116,12 @@ export function isBlankTemplateText(text) {
   if (!text || !text.trim()) return true;
   const stripped = text
     .replace(/\bTopic\s*:?/gi, '')
-    .replace(/Learning\s+Intentions?\s*:{0,2}/gi, '')
-    .replace(/Success\s+Criteria\s*:{0,2}/gi, '')
-    .replace(/Lesson\s+Plans?\s*:{0,2}/gi, '')
+    .replace(/Learning\s+(?:Intentions?|Goals?|Objectives?)\s*:{0,2}/gi, '')
+    .replace(/(?:^|\n)\s*L\.?I\.?\s*:{0,2}/gi, '')
+    .replace(/Success\s+(?:Criteria|Criterion)\s*:{0,2}/gi, '')
+    .replace(/(?:^|\n)\s*S\.?C\.?\s*:{0,2}/gi, '')
+    .replace(/Lesson\s+(?:Plans?|Activities|Outline)\s*:{0,2}/gi, '')
+    .replace(/(?:^|\n)\s*(?:Classwork(?:\s*(?:&|and)\s*Homework)?|Set\s+Work|Lesson\s+Tasks?)\s*:{0,2}/gi, '')
     .replace(/[\s•\-*:]+/g, '');
   return stripped.length === 0;
 }
@@ -107,6 +183,19 @@ function splitLineIntoSectionChunks(lineObj) {
       });
     }
     return chunks;
+  }
+
+  // 1b. Check alternate task header at start of line (e.g. "Classwork:", "Set Work:", "Lesson Tasks:")
+  const altTaskMatch = plain.match(ALT_TASK_HEADER_START_RE);
+  if (altTaskMatch) {
+    const remainderPlain = (altTaskMatch[1] || '').trim();
+    const subLinks = filterLinksForSubstring(remainderPlain, links);
+    return [{
+      sectionChange: 'lessonPlan',
+      plainText: remainderPlain,
+      markdownText: applyLinksAsMarkdown(remainderPlain, subLinks),
+      links: subLinks
+    }];
   }
 
   // 2. Check for header WITHOUT colon at start of line
@@ -510,21 +599,53 @@ export function parseMiddleColumnLessonCell(cellOrText, options = {}) {
 
   // Extract rawTitle from buckets.preamble:
   // - If any preamble line begins with `Topic:` (or `Topic `), prefer that line (recording earlier lines as bannerPrefix!)
-  // - Otherwise join non-empty preamble lines as the title
+  // - If no `Topic:` line exists, separate any implicit LI / SC / Task lines that appeared without a section header
+  //   so untitled lessons do not swallow their Learning Intentions or tasks into rawTitle!
   let rawTitle = '';
   let bannerPrefix = '';
-  const preambleStrings = buckets.preamble.map(x => x.plainText.trim()).filter(Boolean);
 
-  const topicLineIdx = preambleStrings.findIndex(line => TOPIC_PREFIX_RE.test(line));
+  const topicLineIdx = buckets.preamble.findIndex(item => TOPIC_PREFIX_RE.test(item.plainText.trim()));
   if (topicLineIdx >= 0) {
+    const preambleStrings = buckets.preamble.map(x => x.plainText.trim()).filter(Boolean);
     if (topicLineIdx > 0) {
       bannerPrefix = preambleStrings.slice(0, topicLineIdx).join(' — ');
     }
     const strippedTopic = preambleStrings[topicLineIdx].replace(TOPIC_PREFIX_RE, '').trim();
-    const trailingTopicLines = preambleStrings.slice(topicLineIdx + 1);
+    const trailingTopicLines = [];
+    for (let i = topicLineIdx + 1; i < buckets.preamble.length; i++) {
+      const pObj = buckets.preamble[i];
+      const pStr = pObj.plainText.trim();
+      if (!pStr) continue;
+      if (IMPLICIT_LI_LINE_RE.test(pStr)) {
+        buckets.learningIntentions.push(pObj);
+      } else if (IMPLICIT_SC_LINE_RE.test(pStr)) {
+        buckets.successCriteria.push(pObj);
+      } else if (IMPLICIT_TASK_LINE_RE.test(pStr)) {
+        buckets.lessonPlan.push(pObj);
+      } else {
+        trailingTopicLines.push(pStr);
+      }
+    }
     rawTitle = [strippedTopic, ...trailingTopicLines].filter(Boolean).join(' ').trim();
-  } else if (preambleStrings.length > 0) {
-    rawTitle = preambleStrings.join(' — ').trim();
+  } else if (buckets.preamble.length > 0) {
+    const genuineTitleParts = [];
+    for (const pObj of buckets.preamble) {
+      const pStr = pObj.plainText.trim();
+      if (!pStr) continue;
+      if (IMPLICIT_LI_LINE_RE.test(pStr)) {
+        buckets.learningIntentions.push(pObj);
+      } else if (IMPLICIT_SC_LINE_RE.test(pStr)) {
+        buckets.successCriteria.push(pObj);
+      } else if (
+        IMPLICIT_TASK_LINE_RE.test(pStr) ||
+        (Array.isArray(pObj.links) && pObj.links.length > 0 && /\b(?:worksheet|handout|quiz|answers?|slides?|notes?|video|click|here)\b/i.test(pStr))
+      ) {
+        buckets.lessonPlan.push(pObj);
+      } else {
+        genuineTitleParts.push(pStr);
+      }
+    }
+    rawTitle = genuineTitleParts.join(' — ').trim();
   }
 
   const learningIntentions = splitAndCleanLiScSentences(buckets.learningIntentions);

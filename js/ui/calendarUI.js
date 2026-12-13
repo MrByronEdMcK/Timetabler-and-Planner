@@ -50,11 +50,26 @@ export const CalendarUI = {
     const container = document.getElementById('term-cards-container');
     if (!container) return;
 
-    container.innerHTML = state.terms.map(term => `
+    container.innerHTML = state.terms.map(term => {
+      const totalWeeks = TermManager.getTermWeeks(term);
+      const canShowWeekZeroToggle = TermManager.isTerm1(term) && TermManager.isTermPartialStartWeek(term);
+      const weekZeroActive = TermManager.isTerm1WeekZeroEnabled(term);
+      const weeksBadgeText = weekZeroActive
+        ? (totalWeeks > 1 ? `Week 0 + ${totalWeeks - 1} Weeks` : 'Week 0')
+        : `${totalWeeks} Weeks`;
+
+      const weekZeroToggleHtml = canShowWeekZeroToggle ? `
+        <label class="term-week-zero-toggle" style="display:flex; align-items:center; gap:0.5rem; margin-top:0.75rem; padding:0.5rem 0.65rem; background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:var(--radius-sm); font-size:0.79rem; font-weight:700; color:var(--primary); cursor:pointer;">
+          <input type="checkbox" class="term-week-zero-checkbox" data-id="${escapeHtml(term.id)}" ${term.startWithWeekZero ? 'checked' : ''}>
+          <span>Label partial start week as "Week 0"</span>
+        </label>
+      ` : '';
+
+      return `
       <div class="term-card" data-id="${escapeHtml(term.id)}">
         <div class="term-header">
           <div class="term-name">${escapeHtml(term.name)}</div>
-          <span class="term-weeks-badge">${TermManager.getTermWeeks(term)} Weeks</span>
+          <span class="term-weeks-badge">${escapeHtml(weeksBadgeText)}</span>
         </div>
         <div class="form-group">
           <label class="form-label">Start Date</label>
@@ -64,8 +79,10 @@ export const CalendarUI = {
           <label class="form-label">End Date</label>
           <input type="date" class="form-control term-date-input" data-id="${escapeHtml(term.id)}" data-field="endDate" min="${escapeHtml(term.startDate)}" value="${escapeHtml(term.endDate)}">
         </div>
+        ${weekZeroToggleHtml}
       </div>
-    `).join('');
+    `;
+    }).join('');
   },
 
   sortEvents(events = state.data.events) {
@@ -197,6 +214,42 @@ export const CalendarUI = {
             window.MasterScheduleUI._cachedTermWeeks = null;
             window.MasterScheduleUI._cachedTermsKey = null;
           }
+          this.renderTermCards();
+          triggerRefresh(false, true);
+        }
+      }
+      if (e.target.classList.contains('term-week-zero-checkbox')) {
+        const id = e.target.getAttribute('data-id');
+        const term = state.terms.find(t => t.id === id);
+        if (term) {
+          term.startWithWeekZero = Boolean(e.target.checked);
+          state.saveState();
+          if (typeof window !== 'undefined') {
+            if (window.MasterScheduleUI) {
+              window.MasterScheduleUI._cachedTermWeeks = null;
+              window.MasterScheduleUI._cachedTermsKey = null;
+              // Shift Term 1 week range numbers smoothly so the selected calendar weeks stay aligned
+              const delta = term.startWithWeekZero ? -1 : 1;
+              if (window.MasterScheduleUI.startTermId === term.id) {
+                window.MasterScheduleUI.startWeekNum = Math.max(0, window.MasterScheduleUI.startWeekNum + delta);
+              }
+              if (window.MasterScheduleUI.endTermId === term.id) {
+                window.MasterScheduleUI.endWeekNum = Math.max(0, window.MasterScheduleUI.endWeekNum + delta);
+              }
+              window.MasterScheduleUI.saveRangeToState();
+            }
+            if (window.HomeworkUI && window.HomeworkUI.selectedTermId === term.id) {
+              const delta = term.startWithWeekZero ? -1 : 1;
+              const validNums = TermManager.getTermWeekNumbers(term);
+              const shifted = window.HomeworkUI.selectedWeekNum + delta;
+              window.HomeworkUI.selectedWeekNum = validNums.includes(shifted) ? shifted : validNums[0];
+            }
+          }
+          showToastNotification(
+            term.startWithWeekZero
+              ? '✓ Partial first week labeled as "Week 0" (choose Week A/B for Week 0 in Timetable Rotation)'
+              : '✓ First week numbering returned to "Week 1"'
+          );
           this.renderTermCards();
           triggerRefresh(false, true);
         }

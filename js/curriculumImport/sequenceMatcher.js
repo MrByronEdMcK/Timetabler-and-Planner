@@ -234,11 +234,294 @@ export function compareExerciseCodes(existingTitle = '', docxLesson = {}) {
 }
 
 /**
+ * Recomputes summary statistics and unmatchedDocxLessons for a mappings array.
+ */
+export function recomputeMappingStats(mappings = [], activeDocx = []) {
+  const usedIds = new Set(
+    mappings
+      .filter(m => m && !m.isFloatPreserved && m.matchedDocxId)
+      .map(m => m.matchedDocxId)
+  );
+  const unmatchedDocxLessons = activeDocx.filter(d => !usedIds.has(d.importId));
+
+  return {
+    unmatchedDocxLessons,
+    stats: {
+      totalExisting: mappings.length,
+      floatCount: mappings.filter(m => m.isFloatPreserved).length,
+      exactCount: mappings.filter(m => m.confidence === 'exact' || m.confidence === 'manual').length,
+      fuzzyCount: mappings.filter(m => m.confidence === 'fuzzy').length,
+      chronologicalCount: mappings.filter(m => m.confidence === 'chronological').length,
+      unmatchedExistingCount: mappings.filter(m => m.confidence === 'unmatched').length,
+      unmatchedDocxCount: unmatchedDocxLessons.length
+    }
+  };
+}
+
+function isGenericOrEmptyUnit(unitStr = '') {
+  const k = normalizeUnitKey(unitStr);
+  return !k || k === 'general' || k === 'general curriculum' || k === 'curriculum';
+}
+
+function findNextExactOrManualDocxIdx(mappings, startExIdx, docxIndexById, minDocxIdx) {
+  for (let j = startExIdx; j < mappings.length; j++) {
+    const m = mappings[j];
+    if (!m || m.isFloatPreserved) continue;
+    if ((m.confidence === 'exact' || m.confidence === 'manual') && m.matchedDocxId) {
+      const dxIdx = docxIndexById.get(m.matchedDocxId);
+      if (typeof dxIdx === 'number' && dxIdx > minDocxIdx) {
+        return { stopExIdx: j, stopDxIdx: dxIdx };
+      }
+      return { stopExIdx: j, stopDxIdx: null };
+    }
+  }
+  return { stopExIdx: mappings.length, stopDxIdx: null };
+}
+
+/**
+ * Fills remaining unmatched non-float rows in monotonic chronological .docx order
+ * between surrounding Exact/Manual anchors while leaving existing Fuzzy matches untouched.
+ */
+export function applyChronologicalFallback(mappings = [], activeDocx = [], options = {}) {
+  const { unitOverrides = {} } = options;
+  if (!Array.isArray(mappings) || !Array.isArray(activeDocx) || activeDocx.length === 0) {
+    return recomputeMappingStats(mappings, activeDocx);
+  }
+
+  const docxIndexById = new Map(activeDocx.map((d, idx) => [d.importId, idx]));
+  const usedDocxIds = new Set(
+    mappings
+      .filter(m => m && !m.isFloatPreserved && m.matchedDocxId)
+      .map(m => m.matchedDocxId)
+  );
+
+  let cursorDxIdx = -1;
+  let lastAnchorExUnit = '';
+  let lastAnchorDxUnit = '';
+
+  for (let i = 0; i < mappings.length; i++) {
+    const row = mappings[i];
+    if (!row || row.isFloatPreserved) continue;
+
+    if ((row.confidence === 'exact' || row.confidence === 'manual') && row.matchedDocxId) {
+      const dIdx = docxIndexById.get(row.matchedDocxId);
+      if (typeof dIdx === 'number') {
+        cursorDxIdx = dIdx;
+        lastAnchorExUnit = String(row.existingLesson?.unit || '').trim();
+        lastAnchorDxUnit = String(activeDocx[dIdx]?.unit || '').trim();
+      }
+      continue;
+    }
+
+    if (row.confidence === 'fuzzy' && row.matchedDocxId) {
+      // Keep existing Fuzzy match untouched; advance cursor if it progresses monotonically before next Exact/Manual anchor
+      const dIdx = docxIndexById.get(row.matchedDocxId);
+      const { stopDxIdx } = findNextExactOrManualDocxIdx(mappings, i + 1, docxIndexById, cursorDxIdx);
+      if (typeof dIdx === 'number' && dIdx > cursorDxIdx && (stopDxIdx === null || dIdx < stopDxIdx)) {
+        cursorDxIdx = dIdx;
+        lastAnchorExUnit = String(row.existingLesson?.unit || '').trim();
+        lastAnchorDxUnit = String(activeDocx[dIdx]?.unit || '').trim();
+      }
+      continue;
+    }
+
+    if (row.confidence === 'unmatched' && !row.manualUnlinked) {
+      const { stopExIdx, stopDxIdx } = findNextExactOrManualDocxIdx(mappings, i + 1, docxIndexById, cursorDxIdx);
+      const upperDxBound = stopDxIdx !== null ? stopDxIdx : activeDocx.length;
+      const exLesson = row.existingLesson || {};
+      const exIsTest = isExistingTestLesson(exLesson);
+      const exUnit = String(exLesson.unit || '').trim();
+
+      let chosenDxIdx = -1;
+      for (let dIdx = cursorDxIdx + 1; dIdx < upperDxBound; dIdx++) {
+        const candidate = activeDocx[dIdx];
+        if (!candidate || usedDocxIds.has(candidate.importId)) continue;
+
+        // Avoid pairing a non-test lesson onto a Test Milestone .docx row (and vice versa) during blind chronological fill
+        if (exIsTest !== Boolean(candidate.isTestMilestone)) continue;
+
+        const dxUnit = String(candidate.unit || '').trim();
+        const unitSim = computeUnitSimilarity(exUnit, dxUnit, unitOverrides);
+        const sameUnitAsPriorAnchor = Boolean(
+          lastAnchorExUnit &&
+          lastAnchorDxUnit &&
+          normalizeUnitKey(exUnit) === normalizeUnitKey(lastAnchorExUnit) &&
+          normalizeUnitKey(dxUnit) === normalizeUnitKey(lastAnchorDxUnit)
+        );
+        const bracketedBetweenTwoAnchors = (cursorDxIdx >= 0 && stopExIdx < mappings.length && stopDxIdx !== null);
+
+        if (
+          unitSim >= 0.35 ||
+          isGenericOrEmptyUnit(exUnit) ||
+          isGenericOrEmptyUnit(dxUnit) ||
+          sameUnitAsPriorAnchor ||
+          bracketedBetweenTwoAnchors
+        ) {
+          chosenDxIdx = dIdx;
+          break;
+        }
+      }
+
+      if (chosenDxIdx !== -1) {
+        const chosen = activeDocx[chosenDxIdx];
+        row.matchedDocxId = chosen.importId;
+        row.matchedDocxLesson = chosen;
+        row.confidence = 'chronological';
+        row.score = 0.4;
+        row.reason = 'Chronological sequence order';
+        usedDocxIds.add(chosen.importId);
+        cursorDxIdx = chosenDxIdx;
+      }
+    }
+  }
+
+  return recomputeMappingStats(mappings, activeDocx);
+}
+
+/**
+ * When a prior lesson at `anchorExIdx` is mapped (e.g. manually assigned to `newDocxId`),
+ * re-maps subsequent Unmatched (and previous auto-chronological) rows chronologically
+ * continuing from `newDocxId`, leaving existing Fuzzy matches alone and stopping at
+ * the next Exact or Manual anchor.
+ */
+export function cascadeChronologicalFromAnchor(mappings = [], activeDocx = [], anchorExIdx = 0, options = {}) {
+  const { unitOverrides = {} } = options;
+  if (!Array.isArray(mappings) || !Array.isArray(activeDocx) || anchorExIdx < 0 || anchorExIdx >= mappings.length) {
+    return recomputeMappingStats(mappings, activeDocx);
+  }
+
+  const anchorRow = mappings[anchorExIdx];
+  const anchorDocxId = anchorRow?.matchedDocxId;
+  if (!anchorDocxId) {
+    return recomputeMappingStats(mappings, activeDocx);
+  }
+
+  const docxIndexById = new Map(activeDocx.map((d, idx) => [d.importId, idx]));
+  const anchorDxIdx = docxIndexById.get(anchorDocxId);
+  if (typeof anchorDxIdx !== 'number') {
+    return recomputeMappingStats(mappings, activeDocx);
+  }
+
+  // 1. If any OTHER auto-chronological row was holding `anchorDocxId`, release it so there is no duplicate assignment
+  mappings.forEach((m, idx) => {
+    if (idx !== anchorExIdx && m && m.matchedDocxId === anchorDocxId && m.confidence === 'chronological') {
+      m.matchedDocxId = null;
+      m.matchedDocxLesson = null;
+      m.confidence = 'unmatched';
+      m.score = 0;
+      m.reason = 'Released for manual assignment';
+    }
+  });
+
+  // 2. Find the stopping Exact or Manual anchor after `anchorExIdx`
+  let stopExIdx = mappings.length;
+  let stopDxIdx = null;
+  for (let j = anchorExIdx + 1; j < mappings.length; j++) {
+    const m = mappings[j];
+    if (!m || m.isFloatPreserved) continue;
+    if (m.confidence === 'exact' || m.confidence === 'manual') {
+      stopExIdx = j;
+      const dIdx = m.matchedDocxId ? docxIndexById.get(m.matchedDocxId) : undefined;
+      if (typeof dIdx === 'number' && dIdx > anchorDxIdx) {
+        stopDxIdx = dIdx;
+      }
+      break;
+    }
+  }
+
+  // 3. Reset auto-chronological rows inside (anchorExIdx + 1 .. stopExIdx - 1) so they recalculate from the new anchor,
+  //    while leaving existing Fuzzy, Float, and explicitly-unlinked rows untouched!
+  for (let i = anchorExIdx + 1; i < stopExIdx; i++) {
+    const m = mappings[i];
+    if (!m || m.isFloatPreserved || m.manualUnlinked) continue;
+    if (m.confidence === 'chronological') {
+      m.matchedDocxId = null;
+      m.matchedDocxLesson = null;
+      m.confidence = 'unmatched';
+      m.score = 0;
+      m.reason = '';
+    }
+  }
+
+  // 4. Collect all currently claimed .docx IDs across the entire sequence (Exact, Manual, Fuzzy, and outside Chronological rows)
+  const usedDocxIds = new Set(
+    mappings
+      .filter(m => m && !m.isFloatPreserved && m.matchedDocxId)
+      .map(m => m.matchedDocxId)
+  );
+
+  // 5. Cascade chronological assignment forward from anchorDxIdx + 1 up to stopExIdx
+  let cursorDxIdx = anchorDxIdx;
+  const upperDxBound = stopDxIdx !== null ? stopDxIdx : activeDocx.length;
+  const anchorExUnit = String(anchorRow.existingLesson?.unit || '').trim();
+  const anchorDxUnit = String(activeDocx[anchorDxIdx]?.unit || '').trim();
+
+  for (let i = anchorExIdx + 1; i < stopExIdx; i++) {
+    const row = mappings[i];
+    if (!row || row.isFloatPreserved || row.manualUnlinked) continue;
+
+    if (row.confidence === 'fuzzy' && row.matchedDocxId) {
+      // Leave existing Fuzzy match alone; advance cursor if monotonic within bound
+      const fDx = docxIndexById.get(row.matchedDocxId);
+      if (typeof fDx === 'number' && fDx > cursorDxIdx && fDx < upperDxBound) {
+        cursorDxIdx = fDx;
+      }
+      continue;
+    }
+
+    if (row.confidence === 'unmatched') {
+      const exLesson = row.existingLesson || {};
+      const exIsTest = isExistingTestLesson(exLesson);
+      const exUnit = String(exLesson.unit || '').trim();
+
+      let chosenDxIdx = -1;
+      for (let dIdx = cursorDxIdx + 1; dIdx < upperDxBound; dIdx++) {
+        const candidate = activeDocx[dIdx];
+        if (!candidate || usedDocxIds.has(candidate.importId)) continue;
+        if (exIsTest !== Boolean(candidate.isTestMilestone)) continue;
+
+        const dxUnit = String(candidate.unit || '').trim();
+        const unitSim = computeUnitSimilarity(exUnit, dxUnit, unitOverrides);
+        const sameUnitContinuation = Boolean(
+          normalizeUnitKey(exUnit) === normalizeUnitKey(anchorExUnit) &&
+          normalizeUnitKey(dxUnit) === normalizeUnitKey(anchorDxUnit)
+        );
+        const bracketedBetweenAnchors = (stopExIdx < mappings.length && stopDxIdx !== null);
+
+        if (
+          unitSim >= 0.35 ||
+          isGenericOrEmptyUnit(exUnit) ||
+          isGenericOrEmptyUnit(dxUnit) ||
+          sameUnitContinuation ||
+          bracketedBetweenAnchors
+        ) {
+          chosenDxIdx = dIdx;
+          break;
+        }
+      }
+
+      if (chosenDxIdx !== -1) {
+        const chosen = activeDocx[chosenDxIdx];
+        row.matchedDocxId = chosen.importId;
+        row.matchedDocxLesson = chosen;
+        row.confidence = 'chronological';
+        row.score = 0.4;
+        row.reason = 'Chronological continuation from prior match';
+        usedDocxIds.add(chosen.importId);
+        cursorDxIdx = chosenDxIdx;
+      }
+    }
+  }
+
+  return recomputeMappingStats(mappings, activeDocx);
+}
+
+/**
  * Matches parsed .docx lessons to an existing class lesson sequence.
  * Float lessons (`isFloat: true`) are skipped and marked `isFloatPreserved: true`.
  */
 export function matchLessonsToExistingSequence(existingLessons = [], parsedDocxLessons = [], options = {}) {
-  const { unitOverrides = {} } = options;
+  const { unitOverrides = {}, disableChronologicalFallback = false } = options;
 
   const activeDocx = (Array.isArray(parsedDocxLessons) ? parsedDocxLessons : [])
     .filter(l => l && l.included !== false);
@@ -431,19 +714,20 @@ export function matchLessonsToExistingSequence(existingLessons = [], parsedDocxL
     };
   });
 
-  const unmatchedDocxLessons = activeDocx.filter(d => !assignedDx.has(d.importId));
+  if (!disableChronologicalFallback) {
+    const { unmatchedDocxLessons, stats } = applyChronologicalFallback(mappings, activeDocx, { unitOverrides });
+    return {
+      mappings,
+      unmatchedDocxLessons,
+      stats
+    };
+  }
 
+  const { unmatchedDocxLessons, stats } = recomputeMappingStats(mappings, activeDocx);
   return {
     mappings,
     unmatchedDocxLessons,
-    stats: {
-      totalExisting: existingLessons.length,
-      floatCount: mappings.filter(m => m.isFloatPreserved).length,
-      exactCount: mappings.filter(m => m.confidence === 'exact').length,
-      fuzzyCount: mappings.filter(m => m.confidence === 'fuzzy').length,
-      unmatchedExistingCount: mappings.filter(m => m.confidence === 'unmatched').length,
-      unmatchedDocxCount: unmatchedDocxLessons.length
-    }
+    stats
   };
 }
 
@@ -482,8 +766,8 @@ export function applyEnrichmentToLessons(existingLessons = [], mappings = [], do
 
     const overwrite = (fillMode !== 'fill_empty');
 
-    // 1. Optional title overwrite (OFF by default to preserve teacher's custom short titles)
-    if (overwriteTitles && dx.title) {
+    // 1. Optional title overwrite (OFF by default to preserve teacher's custom short titles; never overwrite with "Untitled Lesson")
+    if (overwriteTitles && dx.title && dx.title !== 'Untitled Lesson') {
       cloned.title = dx.title;
     }
 
