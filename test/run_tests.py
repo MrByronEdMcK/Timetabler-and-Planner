@@ -1814,6 +1814,16 @@ def run():
     )
     runner.assert_true('Scheduler.canMergeOrderedPair(l1, l2)' in cm_code, 'conflictModal.js allows merging prior lessons into pinned lessons while blocking post-pin merges')
 
+    # -------------------------------------------------------------------------
+    # TEST 46: Multi-Period Blockouts & Blockout List Export / Import
+    # -------------------------------------------------------------------------
+    print("\nTest 46: Multi-Period Blockouts & Blockout List Export / Import")
+    runner.assert_true('id="event-periods-checklist"' in idx_html and 'id="event-period-select"' not in idx_html, 'index.html replaces single-period select with multi-period #event-periods-checklist')
+    runner.assert_true('id="btn-export-blockouts"' in idx_html and 'id="btn-import-blockouts"' in idx_html and 'id="modal-blockout-transfer-backdrop"' in idx_html, 'index.html includes Export & Import Blockouts buttons and modal in View 1')
+    runner.assert_true('getBlockedPeriodIds(' in tm_code, 'termManager.js implements getBlockedPeriodIds supporting multi-period arrays and legacy single period')
+    runner.assert_true('renderPeriodChecklist(' in cal_js and 'buildBlockoutsExportPayload(' in cal_js and 'applyBlockoutsImport(' in cal_js, 'calendarUI.js implements multi-period checklist and blockout JSON export/import handlers')
+    runner.assert_true('needsClassAssignment' in cal_js and 'needsClassAssignment' in tm_code, 'Class-specific blockouts omit class indicators on export and prompt importer with needsClassAssignment')
+
     print('\n==================================================')
     print(f'Test Results: {runner.passes} PASSED, {runner.fails} FAILED')
     print('==================================================\n')

@@ -1326,8 +1326,15 @@ export class StateStore {
     // Clean any events blocking this specific period
     if (Array.isArray(this.data.events)) {
       this.data.events.forEach(ev => {
-        if (ev.blockedPeriod === periodId) {
+        if (Array.isArray(ev.blockedPeriods) && ev.blockedPeriods.includes(periodId)) {
+          ev.blockedPeriods = ev.blockedPeriods.filter(id => id !== periodId);
+          ev.blockedPeriod = ev.blockedPeriods[0] || null;
+          if (ev.blockAllDay === false && ev.blockedPeriods.length === 0) {
+            ev.blockAllDay = true;
+          }
+        } else if (ev.blockedPeriod === periodId) {
           ev.blockedPeriod = null;
+          ev.blockedPeriods = [];
           ev.blockAllDay = true;
         }
       });

@@ -972,6 +972,183 @@ console.log('\nTest 17: Pinned Lesson Calendar Indicator, Slot Capacity Rules, C
   }
 }
 
+// Test 18: Multi-Period Blockouts & Blockout List Export / Import (Class Privacy & Assign-Classes Prompt)
+console.log('\nTest 18: Multi-Period Blockouts & Blockout List Export / Import');
+{
+  const origEvents = JSON.parse(JSON.stringify(state.data.events));
+  const origPeriods = JSON.parse(JSON.stringify(state.data.periods));
+  const origSlots = JSON.parse(JSON.stringify(state.data.timetableSlots));
+  const origYear = state.academicYear;
+  const origYears = JSON.parse(JSON.stringify(state.data.years || {}));
+  const origDoc = globalThis.document;
+
+  try {
+    // 18A. Multi-period blockout across a multi-day range blocks ONLY the selected periods on each day
+    state.data.events = [
+      {
+        id: 'ev_multi_periods',
+        title: 'NAPLAN Morning Sessions',
+        date: '2026-05-11',
+        startDate: '2026-05-11',
+        endDate: '2026-05-13',
+        type: 'other',
+        blockAllDay: false,
+        blockedPeriods: ['p1', 'p3'],
+        blockedPeriod: 'p1',
+        affectedClassIds: ['ALL']
+      },
+      {
+        id: 'ev_class_specific_mp',
+        title: 'Senior Science Double Lab Incursion',
+        date: '2026-06-02',
+        startDate: '2026-06-02',
+        endDate: '2026-06-02',
+        type: 'excursion',
+        blockAllDay: false,
+        blockedPeriods: ['p2', 'p4'],
+        blockedPeriod: 'p2',
+        affectedClassIds: ['c3'],
+        affectedClassId: 'c3'
+      }
+    ];
+
+    assert(
+      TermManager.getBlockoutForDate('2026-05-11', 'c1', 'p1')?.id === 'ev_multi_periods' &&
+      TermManager.getBlockoutForDate('2026-05-12', 'c1', 'p3')?.id === 'ev_multi_periods' &&
+      TermManager.getBlockoutForDate('2026-05-13', 'c2', 'p1')?.id === 'ev_multi_periods' &&
+      TermManager.getBlockoutForDate('2026-05-11', 'c1', 'p2') === undefined &&
+      TermManager.getBlockoutForDate('2026-05-12', 'c1', 'p4') === undefined,
+      `Multi-period blockout blocks Period 1 & Period 3 across every day of its date span while leaving Periods 2, 4, and 5 open`
+    );
+
+    assert(
+      TermManager.getBlockoutForDate('2026-06-02', 'c3', 'p2')?.id === 'ev_class_specific_mp' &&
+      TermManager.getBlockoutForDate('2026-06-02', 'c3', 'p4')?.id === 'ev_class_specific_mp' &&
+      TermManager.getBlockoutForDate('2026-06-02', 'c3', 'p1') === undefined &&
+      TermManager.getBlockoutForDate('2026-06-02', 'c1', 'p2') === undefined,
+      `Class-specific multi-period blockout blocks only c3 during Period 2 and Period 4`
+    );
+
+    // 18B. Period checklist rendering in Edit Blockout Modal
+    const mockEls = {};
+    const makeMock = (id) => ({
+      id,
+      value: '',
+      min: '',
+      checked: false,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      style: {},
+      classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+      addEventListener() {},
+      querySelectorAll() { return []; }
+    });
+    [
+      'modal-event-backdrop', 'event-modal-title', 'btn-submit-event', 'btn-modal-delete-event',
+      'event-edit-id', 'event-title', 'event-date', 'event-end-date', 'event-type',
+      'event-classes-checklist', 'event-periods-checklist', 'event-block-allday',
+      'event-multiday-notice', 'event-period-group', 'event-list-container'
+    ].forEach(id => { mockEls[id] = makeMock(id); });
+
+    globalThis.document = {
+      getElementById(id) { return mockEls[id] || null; },
+      createElement(t) { return makeMock(t); },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      addEventListener() {}
+    };
+
+    CalendarUI.openEditEventModal('ev_multi_periods');
+    const periodsChecklistHtml = mockEls['event-periods-checklist'].innerHTML;
+    assert(
+      periodsChecklistHtml.includes('value="p1" checked') &&
+      periodsChecklistHtml.includes('value="p3" checked') &&
+      periodsChecklistHtml.includes('value="p2" >') &&
+      !periodsChecklistHtml.includes('Recess') &&
+      !periodsChecklistHtml.includes('Lunch') &&
+      mockEls['event-period-group'].style.display === 'block',
+      `openEditEventModal populates #event-periods-checklist with teaching periods & times (excluding breaks) and pre-checks p1 & p3`
+    );
+
+    // 18C. Export payload omits class indicators on class-specific blockouts while preserving All Classes
+    const exportPayload = CalendarUI.buildBlockoutsExportPayload();
+    const expAll = exportPayload.events.find(e => e.title === 'NAPLAN Morning Sessions');
+    const expSpecific = exportPayload.events.find(e => e.title === 'Senior Science Double Lab Incursion');
+    assert(
+      exportPayload.format === 'timetabler_blockouts_v1' &&
+      expAll && expAll.allClasses === true && Array.isArray(expAll.affectedClassIds) && expAll.affectedClassIds.includes('ALL') &&
+      expSpecific && expSpecific.allClasses === false &&
+      expSpecific.affectedClassIds === undefined &&
+      expSpecific.affectedClassId === undefined &&
+      JSON.stringify(expSpecific.blockedPeriods) === JSON.stringify(['p2', 'p4']),
+      `buildBlockoutsExportPayload preserves "All Classes" flag, preserves multi-period array, and strips class indicators from class-specific blockouts`
+    );
+
+    // 18D. Import into Academic Year 2027 with adaptYear=true: remaps dates, flags non-All-Classes events with needsClassAssignment, and prompts user
+    state.setAcademicYear(2027);
+    state.data.classes = [
+      { id: 'c_27_1', name: '10MAT1', subject: 'Maths', color: '#3b82f6', details: '' }
+    ];
+    state.data.events = [];
+
+    const parsedImport = CalendarUI.parseImportedBlockoutsPayload(exportPayload);
+    const importOutcome = CalendarUI.applyBlockoutsImport(parsedImport.events, { adaptYear: true, mode: 'merge' });
+
+    const impAll = state.events.find(e => e.title === 'NAPLAN Morning Sessions');
+    const impUnassigned = state.events.find(e => e.title === 'Senior Science Double Lab Incursion');
+
+    assert(
+      importOutcome.importedCount === 2 &&
+      importOutcome.unassignedClassCount === 1 &&
+      impAll?.startDate === '2027-05-11' &&
+      impAll?.endDate === '2027-05-13' &&
+      !impAll?.needsClassAssignment &&
+      TermManager.getBlockoutForDate('2027-05-12', 'c_27_1', 'p3')?.id === impAll.id,
+      `Imported All-Classes multi-period blockout adapts dates to 2027 and immediately blocks p1 & p3 across all classes`
+    );
+
+    assert(
+      impUnassigned?.startDate === '2027-06-02' &&
+      impUnassigned?.needsClassAssignment === true &&
+      Array.isArray(impUnassigned?.affectedClassIds) && impUnassigned.affectedClassIds.length === 0 &&
+      TermManager.getBlockoutForDate('2027-06-02', 'c_27_1', 'p2') === undefined &&
+      mockEls['event-list-container'].innerHTML.includes('⚠️ Assign Classes') &&
+      mockEls['event-list-container'].innerHTML.includes('blockout-assign-classes-prompt'),
+      `Imported non-whole-school blockout is marked "⚠️ Assign Classes", renders the assign-classes prompt banner, and does not falsely block classes until assigned`
+    );
+
+    CalendarUI.openEditEventModal(impUnassigned.id);
+    assert(
+      !mockEls['event-classes-checklist'].innerHTML.includes('checked'),
+      `Opening Edit on an imported "⚠️ Assign Classes" blockout starts with class checkboxes unchecked so the teacher can pick their own classes`
+    );
+
+    // Re-importing in merge mode skips duplicates; leap-day clamping adapts 2028-02-29 -> 2027-02-28
+    const dupOutcome = CalendarUI.applyBlockoutsImport(parsedImport.events, { adaptYear: true, mode: 'merge' });
+    assert(
+      dupOutcome.importedCount === 0 && dupOutcome.skippedDuplicates === 2 &&
+      CalendarUI.adaptDateToAcademicYear('2028-02-29', 2027) === '2027-02-28',
+      `Merge mode skips exact duplicate blockouts on re-import and adaptDateToAcademicYear clamps Feb 29 on non-leap years`
+    );
+
+    // 18E. Orphan period deletion updates multi-period array cleanly before falling back to whole day
+    state.deletePeriodById('p1');
+    assert(
+      JSON.stringify(impAll.blockedPeriods) === JSON.stringify(['p3']) && impAll.blockAllDay === false,
+      `Deleting one period from a multi-period blockout removes only that period while keeping remaining blocked periods active`
+    );
+  } finally {
+    globalThis.document = origDoc;
+    state.data.periods = origPeriods;
+    state.data.timetableSlots = origSlots;
+    state.data.years = origYears;
+    state.data.academicYear = origYear;
+    state.setAcademicYear(origYear);
+    state.data.events = origEvents;
+  }
+}
+
 console.log(`\n==========================================`);
 console.log(`Test Results: ${passes} PASSED, ${fails} FAILED`);
 console.log(`==========================================\n`);

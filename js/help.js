@@ -48,9 +48,10 @@
       details: `
         <p>School events often interrupt regular classes. Calendar blockouts instruct the scheduling engine to treat those dates or periods as unavailable.</p>
         <ul>
-          <li><strong>All Day vs Specific Periods:</strong> Block out an entire day (e.g. Swimming Carnival, Public Holiday) or target individual periods (e.g. Period 1 Assembly only).</li>
+          <li><strong>All Day vs Multiple Specific Periods:</strong> Block out an entire day (e.g. Swimming Carnival, Public Holiday) or uncheck <em>Block Entire School Day(s)</em> to select one or more specific periods (e.g. Periods 1 &amp; 2 Assembly) across single-day or multi-day spans.</li>
           <li><strong>Multi-Day Events:</strong> Select an End Date to span a multi-day school camp, exam block, or excursion across consecutive days.</li>
           <li><strong>Affected Classes:</strong> Target a blockout to specific classes (e.g. Year 10 Camp only affects Year 10) or all classes schoolwide.</li>
+          <li><strong>Export &amp; Import Blockout List:</strong> Click <strong>📤 Export</strong> or <strong>📥 Import</strong> in the View 1 Blockout Events header to share school calendar blockouts via JSON. Whole-school (<em>All Classes</em>) flags are preserved, while class-specific indicators are omitted on export and marked <strong>⚠️ Assign Classes</strong> on import so each teacher can assign their own classes.</li>
           <li><strong>Add &amp; Edit Directly in Master Pacing:</strong> In View 4 (Master Pacing &amp; Calendar), click <strong>+ Add Blockout Event</strong> in the header or <strong>+ Blockout</strong> on any unlocked future day card to pre-fill that date and active class filter. Click any future blocked slot to edit it or click <strong>✕</strong> to remove it.</li>
           <li><strong>Automatic Shift:</strong> Lessons scheduled on blocked slots are pushed forward to the next available teaching slot so no curriculum sequence is lost.</li>
         </ul>

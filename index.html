@@ -126,7 +126,11 @@
           <div class="card-title">
             <span>Calendar Blockout Events (Sports Carnivals, Assemblies, Holidays)</span>
           </div>
-          <button class="btn btn-primary btn-sm" id="btn-open-event-modal">+ Add Blockout Event</button>
+          <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-export-blockouts" title="Export blockout events to a JSON file">📤 Export</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-import-blockouts" title="Import blockout events from a JSON file">📥 Import</button>
+            <button class="btn btn-primary btn-sm" id="btn-open-event-modal">+ Add Blockout Event</button>
+          </div>
         </div>
         <div id="event-list-container" class="event-list">
           <!-- Rendered dynamically -->
@@ -516,19 +520,15 @@
               <span>Block Entire School Day(s)</span>
             </label>
             <div id="event-multiday-notice" style="display:none; font-size:0.8rem; color:var(--primary); font-weight:600; background:var(--bg-subtle); padding:0.45rem 0.75rem; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
-              ℹ️ Multi-day events span all days in the date range. If whole day is checked, all periods are blocked.
+              ℹ️ Multi-day events span all days in the date range (blocking either the entire day or your selected periods on each day).
             </div>
           </div>
         </div>
         <div class="form-group" id="event-period-group">
-          <label class="form-label">Specific Blocked Period (if not whole day)</label>
-          <select id="event-period-select" class="form-control">
-            <option value="p1">Period 1</option>
-            <option value="p2">Period 2</option>
-            <option value="p3">Period 3</option>
-            <option value="p4">Period 4</option>
-            <option value="p5">Period 5</option>
-          </select>
+          <label class="form-label">Specific Blocked Periods <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">(Select one or more periods if not whole day)</span></label>
+          <div id="event-periods-checklist" style="max-height:155px; overflow-y:auto; padding:0.6rem 0.85rem; border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--bg-surface); display:flex; flex-direction:column; gap:0.45rem;">
+            <!-- Rendered dynamically -->
+          </div>
         </div>
         <div style="display:flex; justify-content:flex-end; align-items:center; gap:0.75rem; margin-top:1.5rem; flex-wrap:wrap;">
           <button type="button" class="btn btn-danger" id="btn-modal-delete-event" style="display:none; margin-right:auto;">🗑️ Delete Blockout</button>
@@ -536,6 +536,105 @@
           <button type="submit" class="btn btn-primary" id="btn-submit-event">Save Event</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Export / Import Blockout Events -->
+  <div id="modal-blockout-transfer-backdrop" class="modal-backdrop">
+    <div class="modal" style="max-width: 600px; width: 95%;">
+      <div class="modal-header">
+        <div class="modal-title" style="display:flex; align-items:center; gap:0.5rem; color:var(--primary);">
+          <span>📅</span>
+          <span id="blockout-transfer-modal-title">Export &amp; Import Blockout Events</span>
+        </div>
+        <button class="modal-close">&times;</button>
+      </div>
+
+      <!-- Mode Switch Tabs -->
+      <div style="display:flex; gap:0.5rem; border-bottom:1px solid var(--border-color); padding-bottom:0.75rem; margin-bottom:1rem;">
+        <button type="button" class="btn btn-primary btn-sm" id="tab-blockout-export" style="flex:1;">📤 Export Blockouts</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="tab-blockout-import" style="flex:1;">📥 Import Blockouts</button>
+      </div>
+
+      <!-- PANEL 1: EXPORT BLOCKOUTS -->
+      <div id="panel-blockout-export">
+        <div style="font-size:0.81rem; color:var(--text-muted); background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.6rem 0.85rem; margin-bottom:0.85rem; line-height:1.45;">
+          ℹ️ <strong>Class Privacy &amp; Sharing:</strong> Whole-school (<em>All Classes</em>) blockouts keep their <em>All Classes</em> flag. Class-specific blockouts are exported <strong>without class indicators</strong> so the person importing can assign their own classes afterwards.
+        </div>
+
+        <div class="form-group">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+            <label class="form-label" style="margin:0;">Select Blockouts to Export</label>
+            <div style="display:flex; gap:0.4rem;">
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-export-select-all-blockouts">Select All</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-export-deselect-all-blockouts">Deselect All</button>
+            </div>
+          </div>
+          <div id="export-blockouts-checklist" style="max-height:240px; overflow-y:auto; border:1px solid var(--border-color); border-radius:var(--radius-md); padding:0.55rem 0.7rem; background:var(--bg-subtle); display:flex; flex-direction:column; gap:0.4rem;">
+            <!-- Rendered dynamically -->
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1.25rem;">
+          <button type="button" class="btn btn-secondary modal-close">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btn-execute-blockouts-export">📤 Download Blockouts JSON</button>
+        </div>
+      </div>
+
+      <!-- PANEL 2: IMPORT BLOCKOUTS -->
+      <div id="panel-blockout-import" style="display:none;">
+        <div class="form-group">
+          <label class="form-label">Select Blockout JSON File</label>
+          <input type="file" id="input-import-blockouts-file" class="form-control" accept=".json,application/json">
+        </div>
+
+        <div id="import-blockouts-preview-section" style="display:none;">
+          <div id="import-blockouts-file-summary" style="font-size:0.82rem; font-weight:700; color:var(--primary); margin-bottom:0.65rem;"></div>
+
+          <div id="import-blockouts-class-prompt" style="display:none; font-size:0.81rem; background:var(--warning-light); color:var(--warning-text); border:1px solid rgba(184, 115, 32, 0.4); border-radius:var(--radius-sm); padding:0.6rem 0.85rem; margin-bottom:0.75rem; line-height:1.45;">
+            <!-- Populated dynamically when non-All-Classes events exist -->
+          </div>
+
+          <div class="form-group" style="margin-bottom:0.8rem;">
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.84rem; font-weight:600; cursor:pointer; background:var(--bg-subtle); padding:0.55rem 0.8rem; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
+              <input type="checkbox" id="chk-import-blockouts-adapt-year">
+              <span id="lbl-import-blockouts-adapt-year">📅 Adapt event dates to current Academic Year</span>
+            </label>
+          </div>
+
+          <div class="form-group" style="margin-bottom:0.85rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+              <label class="form-label" style="margin:0;">Select Blockouts to Import</label>
+              <div style="display:flex; gap:0.4rem;">
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-import-select-all-blockouts">Select All</button>
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-import-deselect-all-blockouts">Deselect All</button>
+              </div>
+            </div>
+            <div id="import-blockouts-checklist" style="max-height:200px; overflow-y:auto; border:1px solid var(--border-color); border-radius:var(--radius-md); padding:0.55rem 0.7rem; background:var(--bg-subtle); display:flex; flex-direction:column; gap:0.4rem;">
+              <!-- Rendered dynamically -->
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom:0.5rem;">
+            <label class="form-label">Import Mode</label>
+            <div style="display:flex; flex-direction:column; gap:0.45rem; background:var(--bg-subtle); padding:0.6rem 0.85rem; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
+              <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.84rem; cursor:pointer; margin:0;">
+                <input type="radio" name="import-blockouts-mode" value="merge" checked>
+                <span><strong>Merge</strong> with current blockouts (skips exact duplicates)</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.84rem; cursor:pointer; margin:0;">
+                <input type="radio" name="import-blockouts-mode" value="replace">
+                <span><strong>Replace</strong> all current blockouts for this academic year</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1.25rem;">
+          <button type="button" class="btn btn-secondary modal-close">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btn-execute-blockouts-import" disabled>📥 Import Selected Blockouts</button>
+        </div>
+      </div>
     </div>
   </div>
 

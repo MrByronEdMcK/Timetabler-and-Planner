@@ -260,8 +260,23 @@ export const TermManager = {
   },
 
   /**
+   * Returns an array of blocked period IDs for a partial-day blockout event,
+   * supporting both `blockedPeriods` (multi-period array) and legacy `blockedPeriod` (single string).
+   */
+  getBlockedPeriodIds(ev) {
+    if (!ev || ev.blockAllDay !== false) return [];
+    if (Array.isArray(ev.blockedPeriods) && ev.blockedPeriods.length > 0) {
+      return ev.blockedPeriods.filter(Boolean);
+    }
+    if (ev.blockedPeriod) {
+      return [ev.blockedPeriod];
+    }
+    return [];
+  },
+
+  /**
    * Find blockout event for a specific date if any exists.
-   * Supports both single-day events and multi-day range blockouts.
+   * Supports single-day and multi-day range blockouts, whole-day and multi-period blockouts.
    */
   getBlockoutForDate(dateStr, classId = null, periodId = null) {
     return state.events.find(ev => {
@@ -270,6 +285,9 @@ export const TermManager = {
       if (!sDate) return false;
       if (dateStr < sDate || dateStr > eDate) return false;
 
+      // Imported non-whole-school blockouts wait until the user assigns their own affected classes
+      if (ev.needsClassAssignment) return false;
+
       const cIds = Array.isArray(ev.affectedClassIds) ? ev.affectedClassIds : (ev.affectedClassId ? [ev.affectedClassId] : []);
       const affectsAllClasses = (cIds.length === 0 || cIds.includes('ALL'));
       if (classId) {
@@ -277,7 +295,8 @@ export const TermManager = {
       }
 
       if (ev.blockAllDay !== false) return true;
-      if (periodId && ev.blockedPeriod === periodId) return true;
+      const blockedIds = this.getBlockedPeriodIds(ev);
+      if (periodId && blockedIds.includes(periodId)) return true;
       return false;
     });
   }
