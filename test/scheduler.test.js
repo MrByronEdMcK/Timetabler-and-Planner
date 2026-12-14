@@ -794,6 +794,164 @@ console.log('\nTest 16: Multi-Unit Linked Class Curriculum Sync (Zero Cross-Unit
   }
 }
 
+// Test 17: Pinned Lesson Calendar Indicator, Capacity Rules, Conflict Detection & Prior-Lesson Merging
+console.log('\nTest 17: Pinned Lesson Calendar Indicator, Slot Capacity Rules, Conflict Detection & Prior-Lesson Merging');
+{
+  const origPlans = JSON.parse(JSON.stringify(state.data.lessonPlans));
+  const origDate = state.currentDate;
+  const origDoc = globalThis.document;
+
+  try {
+    state.setCurrentDate('2026-01-01');
+    const c1Slots = Scheduler.getAvailableSlots('c1');
+    const pinSlot3 = c1Slots[3];
+    const pinSlot2 = c1Slots[2];
+    const pinKey3 = `${pinSlot3.date}_${pinSlot3.periodId}`;
+    const pinKey2 = `${pinSlot2.date}_${pinSlot2.periodId}`;
+
+    // 17A. Slack before Pinned Lesson: Pinned lesson stays anchored at slot 3, leaving empty slack slots before it (+ Float allowed; pinned slot itself is 🔒 Max)
+    state.data.lessonPlans['c1'] = [
+      { id: 'p_l1', title: 'Topic Intro', unit: 'Algebra' },
+      { id: 'p_l2', title: 'Pinned Practical', unit: 'Algebra', isPinned: true, pinnedDate: pinSlot3.date, pinnedPeriodId: pinSlot3.periodId, pinnedSlotKey: pinKey3 },
+      { id: 'p_l3', title: 'Post-Pin Followup', unit: 'Algebra' }
+    ];
+
+    const slackSched = Scheduler.generateScheduleForClass('c1').schedule;
+    assert(
+      slackSched[0].lesson?.id === 'p_l1' &&
+      slackSched[1].lesson === null &&
+      slackSched[2].lesson === null &&
+      slackSched[3].lesson?.id === 'p_l2' &&
+      slackSched[4].lesson?.id === 'p_l3',
+      `Pinned lesson stays anchored at its target slot with slack slots left open before it and subsequent lessons scheduled strictly after it`
+    );
+
+    const actionBeforeWithSlack = Scheduler.checkSlotActionType('c1', c1Slots[0].date, c1Slots[0].periodId, slackSched);
+    const actionOnPinnedSlot = Scheduler.checkSlotActionType('c1', pinSlot3.date, pinSlot3.periodId, slackSched);
+    assert(
+      actionBeforeWithSlack.type === 'FLOAT' && actionOnPinnedSlot.type === 'MAX_CAPACITY',
+      `checkSlotActionType offers "+ Float" when slack exists before a pinned lesson and locks the pinned slot itself as MAX_CAPACITY`
+    );
+
+    // 17B. Full capacity before Pinned Lesson: REVISION_SHIFT when a revision exists before pin; MAX_CAPACITY when only content lessons exist
+    state.data.lessonPlans['c1'] = [
+      { id: 'p_l1', title: 'Lesson 1', unit: 'Algebra' },
+      { id: 'p_l2', title: 'Lesson 2', unit: 'Algebra' },
+      { id: 'p_rev3', title: 'Pre-Pin Revision', unit: 'Algebra', isRevision: true },
+      { id: 'p_l4', title: 'Pinned Lab', unit: 'Algebra', isPinned: true, pinnedDate: pinSlot3.date, pinnedPeriodId: pinSlot3.periodId, pinnedSlotKey: pinKey3 }
+    ];
+    const revWindowSched = Scheduler.generateScheduleForClass('c1').schedule;
+    const revShiftAction = Scheduler.checkSlotActionType('c1', c1Slots[0].date, c1Slots[0].periodId, revWindowSched);
+    assert(
+      revShiftAction.type === 'REVISION_SHIFT' && revShiftAction.targetRevisionId === 'p_rev3',
+      `When all slots before a pinned lesson are full and a revision exists in that window, checkSlotActionType returns REVISION_SHIFT`
+    );
+
+    state.data.lessonPlans['c1'][2] = { id: 'p_l3', title: 'Lesson 3', unit: 'Algebra', isRevision: false };
+    const maxWindowSched = Scheduler.generateScheduleForClass('c1').schedule;
+    const maxCapAction = Scheduler.checkSlotActionType('c1', c1Slots[0].date, c1Slots[0].periodId, maxWindowSched);
+    assert(
+      maxCapAction.type === 'MAX_CAPACITY' && maxCapAction.message.includes('pinned lesson'),
+      `When all slots before a pinned lesson are filled with non-revision lessons, checkSlotActionType returns MAX_CAPACITY (ignoring empty slots after the pin)`
+    );
+
+    // 17C. Deficit before Pinned Lesson: Pinned lesson NEVER auto-unpins, Conflict Analyzer flags deficit, and automatic compression merges prior lesson onto pinned slot!
+    state.data.lessonPlans['c1'] = [
+      { id: 'p_l1', title: 'Lesson 1', unit: 'Algebra' },
+      { id: 'p_l2', title: 'Lesson 2', unit: 'Algebra' },
+      { id: 'p_l3', title: 'Lesson 3', unit: 'Algebra', classwork: [{ type: 'Textbook', work: '3C Q1-5', link: '' }] },
+      { id: 'p_l4', title: 'Pinned Lesson 4', unit: 'Algebra', isPinned: true, pinnedDate: pinSlot2.date, pinnedPeriodId: pinSlot2.periodId, pinnedSlotKey: pinKey2, classwork: [{ type: 'Worksheets', work: 'Lab Sheet', link: '' }] },
+      { id: 'p_l5', title: 'Post-Pin Lesson 5', unit: 'Algebra' }
+    ];
+
+    const reorderCheck = LessonUI.validateAndClearInvalidAnchorsAfterReorder('c1');
+    const deficitRes = Scheduler.generateScheduleForClass('c1');
+    const deficitSched = deficitRes.schedule;
+    const rawPinned = state.data.lessonPlans['c1'].find(l => l.id === 'p_l4');
+
+    assert(
+      rawPinned.isPinned === true &&
+      rawPinned.pinnedSlotKey === pinKey2 &&
+      reorderCheck.clearedPins.length === 0,
+      `Pinned lesson remains strictly pinned during a slot deficit (never silently auto-unpinned by scheduler or reorder validator)`
+    );
+
+    assert(
+      deficitSched[0].lesson?.id === 'p_l1' &&
+      deficitSched[1].lesson?.id === 'p_l2' &&
+      deficitSched[2].lesson?.isMerged === true &&
+      deficitSched[2].lesson?.isPinned === true &&
+      deficitSched[2].lesson?.title === 'Merged: Lesson 3, Pinned Lesson 4' &&
+      deficitSched[2].lesson?.classwork?.length === 2 &&
+      deficitSched[3].lesson?.id === 'p_l5',
+      `During a 1-slot deficit, Lesson 3 automatically merges into Pinned Lesson 4 on the pinned slot while Post-Pin Lesson 5 stays strictly after it`
+    );
+
+    const pinConflicts = Scheduler.analyzeConflicts('c1');
+    assert(
+      pinConflicts.length === 1 &&
+      pinConflicts[0].isPinnedConflict === true &&
+      pinConflicts[0].deficit === 1 &&
+      pinConflicts[0].testLesson.id === 'p_l4',
+      `analyzeConflicts detects the 1-slot pacing conflict prior to Pinned Lesson 4`
+    );
+
+    // 17D. Directional Manual Merging: (Pinned + Subsequent) blocked, Assessments blocked both ways, (Prior + Pinned) allowed & resolves conflict!
+    const forwardFromPinBlocked = Scheduler.mergeLessons('c1', 'p_l4', 'p_l5');
+    assert(
+      forwardFromPinBlocked === false,
+      `Pinned lesson cannot merge forward with a subsequent lesson (all merged partners must precede the pinned lesson)`
+    );
+
+    const priorIntoPinAllowed = Scheduler.mergeLessons('c1', 'p_l3', 'p_l4');
+    const conflictsAfterManualMerge = Scheduler.analyzeConflicts('c1');
+    const schedAfterManualMerge = Scheduler.generateScheduleForClass('c1').schedule;
+    assert(
+      priorIntoPinAllowed === true &&
+      conflictsAfterManualMerge.length === 0 &&
+      schedAfterManualMerge[2].lesson?.title === 'Merged: Lesson 3, Pinned Lesson 4' &&
+      schedAfterManualMerge[2].lesson?.isPinned === true,
+      `Manual merge of prior lesson into pinned lesson succeeds, preserves pin at target slot, and resolves the pacing conflict`
+    );
+
+    state.data.lessonPlans['c1'].push({ id: 'p_test', title: 'Unit Test', unit: 'Algebra', isTestMilestone: true, testDate: c1Slots[6].date });
+    assert(
+      Scheduler.mergeLessons('c1', 'p_l5', 'p_test') === false,
+      `Assessment lessons (isTestMilestone) still reject merging with prior lessons`
+    );
+
+    // 17E. Master Pacing Calendar UI renders 📌 Pinned badge and .is-pinned class
+    const gridEl = { innerHTML: '', querySelectorAll() { return []; }, addEventListener() {} };
+    globalThis.document = {
+      getElementById(id) { return id === 'master-calendar-grid-container' ? gridEl : null; },
+      createElement() { return { style: {}, classList: { add() {}, remove() {} } }; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      addEventListener() {}
+    };
+    const pinTerm = TermManager.getTermForDate(pinSlot2.date) || state.terms[0];
+    const pinWeek = TermManager.getWeekNumberForDate(pinTerm, pinSlot2.date);
+    MasterScheduleUI.rangeMode = 'RANGE';
+    MasterScheduleUI.startTermId = pinTerm.id;
+    MasterScheduleUI.startWeekNum = pinWeek;
+    MasterScheduleUI.endTermId = pinTerm.id;
+    MasterScheduleUI.endWeekNum = pinWeek;
+    MasterScheduleUI.selectedClassIds = ['c1'];
+    MasterScheduleUI.renderCalendarGrid();
+
+    assert(
+      gridEl.innerHTML.includes('master-pin-badge') &&
+      gridEl.innerHTML.includes('📌 Pinned') &&
+      gridEl.innerHTML.includes('is-pinned'),
+      `MasterScheduleUI.renderCalendarGrid displays the "📌 Pinned" badge and .is-pinned highlight class on pinned calendar cards`
+    );
+  } finally {
+    globalThis.document = origDoc;
+    state.data.lessonPlans = origPlans;
+    state.setCurrentDate(origDate);
+  }
+}
+
 console.log(`\n==========================================`);
 console.log(`Test Results: ${passes} PASSED, ${fails} FAILED`);
 console.log(`==========================================\n`);

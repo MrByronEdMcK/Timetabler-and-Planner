@@ -1787,6 +1787,16 @@ def run():
     runner.assert_true('_matchSourceToTargetOneToOne(' in st_js and 'linkedSourceId' in st_js, 'state.js implements strict 1-to-1 unit-aware linked lesson matching with linkedSourceId')
     runner.assert_true('l.title.trim().toLowerCase() === sourceLesson.title.trim().toLowerCase() || l.id === sourceLesson.id' not in st_js, 'state.js removes legacy unit-blind global title find() that caused cross-unit Revision collisions')
 
+    # -------------------------------------------------------------------------
+    # TEST 45: Pinned Lesson Calendar Indicator, Slot Capacity Rules & Prior-Lesson Merging
+    # -------------------------------------------------------------------------
+    print("\nTest 45: Pinned Lesson Calendar Indicator, Slot Capacity Rules & Prior-Lesson Merging")
+    runner.assert_true('canMergeOrderedPair(' in sched_js and 'pinnedLessonId' in sched_js, 'scheduler.js implements directional canMergeOrderedPair and preserves pin metadata on merged lessons')
+    runner.assert_true('isPinnedConflict' in sched_js, 'scheduler.js includes pinned lessons in analyzeConflicts pacing conflict detection')
+    runner.assert_true('master-pin-badge' in master_ui_js and '📌 Pinned' in master_ui_js and 'is-pinned' in master_ui_js, 'masterScheduleUI.js renders 📌 Pinned badge and .is-pinned class on calendar cards')
+    runner.assert_true('.master-slot-item.is-pinned' in planner_css and '.master-pin-badge' in planner_css, 'css/planner.css styles .master-slot-item.is-pinned and .master-pin-badge for light and dark themes')
+    runner.assert_true('Scheduler.canMergeOrderedPair(l1, l2)' in cm_code, 'conflictModal.js allows merging prior lessons into pinned lessons while blocking post-pin merges')
+
     print('\n==================================================')
     print(f'Test Results: {runner.passes} PASSED, {runner.fails} FAILED')
     print('==================================================\n')

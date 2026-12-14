@@ -381,7 +381,9 @@ export const MasterScheduleUI = {
 
     const primaryConflict = conflicts[0];
     const targetTitle = primaryConflict.testLesson ? primaryConflict.testLesson.title : 'Milestone';
-    const dateText = primaryConflict.testDate;
+    const dateText = primaryConflict.isPinnedConflict
+      ? `${primaryConflict.testDate} • 📌 Pinned`
+      : primaryConflict.testDate;
 
     container.innerHTML = `
       <div class="conflict-banner">
@@ -487,6 +489,7 @@ export const MasterScheduleUI = {
               if (lesson) {
                 let tags = '';
                 if (lesson.isMerged) tags += `<span class="tag tag-merged" style="font-size:0.68rem; padding:0.1rem 0.35rem; margin-right:0.25rem;">🔀 Combined Class</span> `;
+                if (lesson.isPinned) tags += `<span class="tag master-pin-badge" title="Pinned to this calendar slot">📌 Pinned</span> `;
                 if (lesson.isFloat) tags += `🎈 `;
                 if (lesson.isRevision) tags += `⭐ `;
                 if (lesson.isTestMilestone) tags += `🎯 `;
@@ -509,6 +512,7 @@ export const MasterScheduleUI = {
 
               const isMerged = lesson && lesson.isMerged;
               const isFloat = lesson && lesson.isFloat;
+              const isPinned = Boolean(lesson && lesson.isPinned);
 
               const isLight = (state.theme === 'light');
               const cellStyle = getClassCellStyles(classObj.color, !isLight);
@@ -522,7 +526,7 @@ export const MasterScheduleUI = {
               const barColor = isMerged ? '#8b5cf6' : cellStyle.accentBar;
 
               slotsHtml += `
-                <div class="master-slot-item ${isMerged ? 'is-merged' : ''} ${isFloat ? 'is-float' : ''}" 
+                <div class="master-slot-item ${isMerged ? 'is-merged' : ''} ${isFloat ? 'is-float' : ''} ${isPinned ? 'is-pinned' : ''}" 
                      draggable="${lesson ? 'true' : 'false'}" 
                      style="background:${slotBg} !important; border:${slotBorder} !important; border-left:4px solid ${barColor} !important; cursor:${lesson ? 'grab' : 'pointer'}; padding:0.55rem; border-radius:var(--radius-sm); margin-bottom:0.4rem;"
                      data-class-id="${escapeHtml(classObj.id)}" ${lesson ? `data-lesson-id="${escapeHtml(lesson.id)}"` : ''}

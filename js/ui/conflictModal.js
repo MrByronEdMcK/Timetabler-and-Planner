@@ -91,7 +91,7 @@ export const ConflictModal = {
     const conflict = conflicts[0];
     const activeLessons = rawLessons.filter(l => !l.isOmittedFromSchedule);
     const revisionLessons = activeLessons.filter((l) => {
-      if (!l.isRevision) return false;
+      if (!l.isRevision || l.isPinned || l.isTestMilestone) return false;
       const idx = rawLessons.findIndex(r => r.id === l.id);
       const isMergedWithNext = Boolean(l.mergeWithNextId && rawLessons[idx + 1] && rawLessons[idx + 1].id === l.mergeWithNextId);
       const isMergedWithPrev = Boolean(idx > 0 && rawLessons[idx - 1] && rawLessons[idx - 1].mergeWithNextId === l.id);
@@ -173,7 +173,7 @@ export const ConflictModal = {
       const l1 = rawLessons[i];
       const l2 = rawLessons[i + 1];
       const isAlreadyMerged = (l1.mergeWithNextId === l2.id) || rawLessons.some((prev, pIdx) => pIdx === i - 1 && prev.mergeWithNextId === l1.id);
-      if (!l1.isOmittedFromSchedule && !l2.isOmittedFromSchedule && !l1.isTestMilestone && !l2.isTestMilestone && !isAlreadyMerged) {
+      if (!l1.isOmittedFromSchedule && !l2.isOmittedFromSchedule && Scheduler.canMergeOrderedPair(l1, l2) && !isAlreadyMerged) {
         mergeCandidates.push({ l1, l2 });
       }
     }
@@ -182,12 +182,15 @@ export const ConflictModal = {
       html += `<div style="font-size:0.85rem; color:var(--text-dim);">No eligible adjacent non-test lesson pairs available to merge.</div>`;
     } else {
       mergeCandidates.forEach(({ l1, l2 }) => {
+        const mergeDesc = l2.isPinned
+          ? `Combines prior lesson into pinned slot (${escapeHtml(l2.pinnedDate || 'target slot')}) while keeping both separate in Curriculum`
+          : 'Combines 2 lessons into 1 period slot while keeping them separate in Curriculum';
         html += `
           <div class="resolution-card">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <div>
                 <strong>Merged: ${escapeHtml(l1.title)}, ${escapeHtml(l2.title)}</strong>
-                <div style="font-size:0.75rem; color:var(--text-muted);">Combines 2 lessons into 1 period slot while keeping them separate in Curriculum</div>
+                <div style="font-size:0.75rem; color:var(--text-muted);">${mergeDesc}</div>
               </div>
               <button type="button" class="btn btn-primary btn-sm btn-merge-lessons" data-id1="${escapeHtml(l1.id)}" data-id2="${escapeHtml(l2.id)}">
                 🔀 Merge

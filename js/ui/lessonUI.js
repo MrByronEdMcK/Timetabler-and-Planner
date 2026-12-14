@@ -974,10 +974,16 @@ export const LessonUI = {
     lessons.forEach((lesson, idx) => {
       const wasMoved = movedLessonIds.has(lesson.id);
 
-      // Clear manual merge pairing if a lesson or its merge partner was moved or is no longer adjacent
+      // Clear manual merge pairing if a lesson or its merge partner was moved, is no longer adjacent, or violates directional merge rules
       if (lesson.mergeWithNextId) {
         const nextLesson = lessons[idx + 1];
-        if (wasMoved || !nextLesson || nextLesson.id !== lesson.mergeWithNextId || movedLessonIds.has(nextLesson.id)) {
+        if (
+          wasMoved ||
+          !nextLesson ||
+          nextLesson.id !== lesson.mergeWithNextId ||
+          movedLessonIds.has(nextLesson.id) ||
+          !Scheduler.canMergeOrderedPair(lesson, nextLesson)
+        ) {
           delete lesson.mergeWithNextId;
           clearedMerges.push(lesson.title);
         }
@@ -1012,12 +1018,11 @@ export const LessonUI = {
         }
       }
 
-      const windowLessonsCount = idx - currentLessonCheckStart;
-      const windowSlotsCount = slotIdx >= 0 ? (slotIdx - currentSlotCheckStart) : -1;
       const isOutOfOrder = slotIdx !== -1 && slotIdx < currentSlotCheckStart;
-      const exceedsCapacity = slotIdx !== -1 && windowLessonsCount > windowSlotsCount;
 
-      if (wasMoved || isOutOfOrder || exceedsCapacity) {
+      // Only clear pins/test dates when the anchored lesson itself was moved or became chronologically out-of-order
+      // relative to an earlier anchor (never auto-unpin on slot capacity deficits).
+      if (wasMoved || isOutOfOrder) {
         if (hasPin) {
           lesson.isPinned = false;
           delete lesson.pinnedDate;
@@ -2336,6 +2341,10 @@ export const LessonUI = {
         const classId = pinEl.getAttribute('data-class') || this.selectedClassId;
         if (classId && lessonId) {
           state.toggleLessonPin(classId, lessonId);
+          const viewerBackdrop = document.getElementById('modal-view-lesson-backdrop');
+          if (viewerBackdrop && viewerBackdrop.classList.contains('active')) {
+            viewerBackdrop.classList.remove('active');
+          }
         }
         return;
       }
@@ -2640,7 +2649,7 @@ export const LessonViewer = {
     if (!backdrop || !body) return;
 
     let tagsHtml = '';
-    if (lesson.isPinned) tagsHtml += `<span class="tag tag-pinned" data-class="${escapeHtml(classObj ? classObj.id : '')}" data-id="${escapeHtml(lesson.id)}" style="cursor:pointer;" title="Click to unpin">📌 Pinned: ${TermManager.formatDisplayDate(lesson.pinnedDate)} ✕</span> `;
+    if (lesson.isPinned) tagsHtml += `<span class="tag tag-pinned" data-class="${escapeHtml(classObj ? classObj.id : '')}" data-id="${escapeHtml(lesson.pinnedLessonId || lesson.id)}" style="cursor:pointer;" title="Click to unpin">📌 Pinned: ${TermManager.formatDisplayDate(lesson.pinnedDate)} ✕</span> `;
     if (lesson.isRevision) tagsHtml += `<span class="tag tag-revision">⭐ Revision</span> `;
     if (lesson.isMerged) tagsHtml += `<span class="tag tag-merged">🔀 Merged</span> `;
     if (lesson.isTestMilestone) tagsHtml += `<span class="tag tag-test">🎯 Test: ${escapeHtml(lesson.testDate || 'Set Date')}</span> `;
@@ -2734,7 +2743,18 @@ export const LessonViewer = {
 
     if (lesson.isMerged && Array.isArray(lesson.mergedLessonIds) && lesson.mergedLessonIds.length >= 2) {
       if (editBtn) editBtn.style.display = 'none';
-      if (pinBtn) pinBtn.style.display = 'none';
+      if (pinBtn) {
+        if (lesson.isPinned && lesson.pinnedLessonId && classObj) {
+          pinBtn.style.display = '';
+          pinBtn.textContent = '📌 Unpin Lesson';
+          pinBtn.onclick = () => {
+            state.toggleLessonPin(classObj.id, lesson.pinnedLessonId);
+            backdrop.classList.remove('active');
+          };
+        } else {
+          pinBtn.style.display = 'none';
+        }
+      }
 
       if (mergedActionsWrap) {
         const [id1, id2] = lesson.mergedLessonIds;
