@@ -1805,12 +1805,12 @@ def run():
     runner.assert_true('rgba(139, 92, 246' not in master_ui_js and '.master-slot-item.is-merged' not in planner_css, 'Merged calendar cards preserve standard class color & border instead of turning completely purple')
     runner.assert_true(
         '.master-badge-tile' in planner_css and
-        '.tile-merged' in planner_css and
-        '.tile-pinned' in planner_css and
-        '.tile-revision' in planner_css and
-        '.tile-assessment' in planner_css and
-        '.tile-float' in planner_css,
-        'css/planner.css styles .master-badge-tile variants for light and dark themes'
+        '.tile-merged' in planner_css and '#f3e8ff' in planner_css and
+        '.tile-pinned' in planner_css and '#fee2e2' in planner_css and
+        '.tile-revision' in planner_css and '#fef3c7' in planner_css and
+        '.tile-assessment' in planner_css and '#dbeafe' in planner_css and
+        '.tile-float' in planner_css and 'background: #ffffff;' in planner_css,
+        'css/planner.css styles Merged (Purple), Pinned (Red), Revision (Yellow), Assessment (Blue), and Float (White) tiles for light and dark themes'
     )
     runner.assert_true('Scheduler.canMergeOrderedPair(l1, l2)' in cm_code, 'conflictModal.js allows merging prior lessons into pinned lessons while blocking post-pin merges')
 
