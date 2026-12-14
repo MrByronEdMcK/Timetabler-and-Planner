@@ -1374,55 +1374,201 @@ export class StateStore {
     this.syncLinkedLessonWithOptions(sourceClassId, sourceLesson, targetClassId, { classwork: true, titles: true, content: true, lisc: true });
   }
 
-  syncLinkedLessonWithOptions(sourceClassId, sourceLesson, targetClassId, options = { classwork: true, titles: true, content: true, lisc: true }) {
-    if (!sourceLesson || !targetClassId || sourceClassId === targetClassId) return;
-    if (!this.data.lessonPlans[targetClassId]) {
-      this.data.lessonPlans[targetClassId] = [];
-    }
+  _normalizeSyncUnit(unitStr) {
+    return String(unitStr || 'General Curriculum').trim().toLowerCase();
+  }
 
-    const syncLiSc = options.lisc !== undefined ? Boolean(options.lisc) : true;
+  _normalizeSyncTitle(titleStr) {
+    return String(titleStr || '').trim().toLowerCase();
+  }
+
+  _cleanSourceFieldsForSync(sourceLesson) {
     const cleanLi = Array.isArray(sourceLesson.learningIntentions)
       ? sourceLesson.learningIntentions.map(s => String(s || '').trim()).filter(Boolean)
       : [];
     const cleanSc = Array.isArray(sourceLesson.successCriteria)
       ? sourceLesson.successCriteria.map(s => String(s || '').trim()).filter(Boolean)
       : [];
+    const cleanCw = Array.isArray(sourceLesson.classwork)
+      ? sourceLesson.classwork.map(cw => normalizeClassworkItem(cw)).filter(Boolean)
+      : [];
+    return { cleanLi, cleanSc, cleanCw };
+  }
 
+  _buildNewSyncedTargetLesson(sourceLesson, options, seqIdx = 0) {
+    const syncLiSc = options.lisc !== undefined ? Boolean(options.lisc) : true;
+    const { cleanLi, cleanSc, cleanCw } = this._cleanSourceFieldsForSync(sourceLesson);
+    return {
+      id: `l_${Date.now()}_${seqIdx}_${Math.random().toString(36).substr(2, 5)}`,
+      linkedSourceId: sourceLesson.id || null,
+      title: sourceLesson.title || 'Untitled Lesson',
+      unit: (sourceLesson.unit || 'General Curriculum').trim() || 'General Curriculum',
+      content: options.content ? (sourceLesson.content || '') : '',
+      classwork: options.classwork ? cleanCw : [],
+      learningIntentions: syncLiSc ? [...cleanLi] : [],
+      successCriteria: syncLiSc ? [...cleanSc] : [],
+      isFloat: Boolean(sourceLesson.isFloat),
+      isRevision: Boolean(sourceLesson.isRevision),
+      isTestMilestone: Boolean(sourceLesson.isTestMilestone)
+    };
+  }
+
+  _applySourceFieldsToTargetLesson(targetLesson, sourceLesson, options) {
+    const syncLiSc = options.lisc !== undefined ? Boolean(options.lisc) : true;
+    const { cleanLi, cleanSc, cleanCw } = this._cleanSourceFieldsForSync(sourceLesson);
+
+    if (sourceLesson.id) {
+      targetLesson.linkedSourceId = sourceLesson.id;
+    }
+    if (options.titles) {
+      targetLesson.title = sourceLesson.title || 'Untitled Lesson';
+      targetLesson.unit = (sourceLesson.unit || 'General Curriculum').trim() || 'General Curriculum';
+    }
+    if (options.content) {
+      targetLesson.content = sourceLesson.content || '';
+    }
+    if (options.classwork) {
+      targetLesson.classwork = cleanCw;
+    }
+    if (syncLiSc) {
+      targetLesson.learningIntentions = [...cleanLi];
+      targetLesson.successCriteria = [...cleanSc];
+    }
+    targetLesson.isFloat = Boolean(sourceLesson.isFloat);
+    targetLesson.isRevision = Boolean(sourceLesson.isRevision);
+    if (sourceLesson.isTestMilestone !== undefined) {
+      targetLesson.isTestMilestone = Boolean(sourceLesson.isTestMilestone);
+      if (!targetLesson.isTestMilestone) {
+        delete targetLesson.testSlotKey;
+        delete targetLesson.testDate;
+        delete targetLesson.testPeriodId;
+      }
+    }
+    return targetLesson;
+  }
+
+  /**
+   * Computes a strict 1-to-1 correspondence from `sourceLessons` indices (`0..N-1`)
+   * to `targetLessons` indices (`0..M-1`), NEVER matching across different units
+   * and NEVER reusing the same target lesson for multiple source lessons.
+   */
+  _matchSourceToTargetOneToOne(sourceLessons, targetLessons) {
+    const sourceToTargetIdx = new Map();
+    const usedTargetIndices = new Set();
+
+    // Pass 1: Explicit 1-to-1 link ID (`linkedSourceId` or identical `id`)
+    sourceLessons.forEach((sLesson, sIdx) => {
+      if (!sLesson || !sLesson.id) return;
+      for (let tIdx = 0; tIdx < targetLessons.length; tIdx++) {
+        if (usedTargetIndices.has(tIdx)) continue;
+        const tLesson = targetLessons[tIdx];
+        if (tLesson && (tLesson.linkedSourceId === sLesson.id || tLesson.id === sLesson.id)) {
+          sourceToTargetIdx.set(sIdx, tIdx);
+          usedTargetIndices.add(tIdx);
+          break;
+        }
+      }
+    });
+
+    // Pass 2: Same normalized unit AND same normalized title, in chronological occurrence order
+    sourceLessons.forEach((sLesson, sIdx) => {
+      if (!sLesson || sourceToTargetIdx.has(sIdx)) return;
+      const sUnit = this._normalizeSyncUnit(sLesson.unit);
+      const sTitle = this._normalizeSyncTitle(sLesson.title);
+      for (let tIdx = 0; tIdx < targetLessons.length; tIdx++) {
+        if (usedTargetIndices.has(tIdx)) continue;
+        const tLesson = targetLessons[tIdx];
+        if (!tLesson) continue;
+        if (
+          this._normalizeSyncUnit(tLesson.unit) === sUnit &&
+          this._normalizeSyncTitle(tLesson.title) === sTitle
+        ) {
+          sourceToTargetIdx.set(sIdx, tIdx);
+          usedTargetIndices.add(tIdx);
+          break;
+        }
+      }
+    });
+
+    return { sourceToTargetIdx, usedTargetIndices };
+  }
+
+  syncLinkedLessonWithOptions(sourceClassId, sourceLesson, targetClassId, options = { classwork: true, titles: true, content: true, lisc: true }, doSave = true) {
+    if (!sourceLesson || !targetClassId || sourceClassId === targetClassId) return;
+    if (!Array.isArray(this.data.lessonPlans[targetClassId])) {
+      this.data.lessonPlans[targetClassId] = [];
+    }
+
+    const sourceLessons = Array.isArray(this.data.lessonPlans[sourceClassId])
+      ? this.data.lessonPlans[sourceClassId]
+      : [];
     const targetLessons = this.data.lessonPlans[targetClassId];
-    let targetLesson = targetLessons.find(l => l.title.trim().toLowerCase() === sourceLesson.title.trim().toLowerCase() || l.id === sourceLesson.id);
+
+    const sUnit = this._normalizeSyncUnit(sourceLesson.unit);
+    const sTitle = this._normalizeSyncTitle(sourceLesson.title);
+
+    // Determine which occurrence ordinal (0, 1, 2, ...) this lesson is among same-(unit, title) lessons in sourceClass
+    let occurrenceOrdinal = 0;
+    const sourceIndex = sourceLessons.findIndex(l => l && l.id === sourceLesson.id);
+    if (sourceIndex >= 0) {
+      for (let i = 0; i < sourceIndex; i++) {
+        const prev = sourceLessons[i];
+        if (prev && this._normalizeSyncUnit(prev.unit) === sUnit && this._normalizeSyncTitle(prev.title) === sTitle) {
+          occurrenceOrdinal++;
+        }
+      }
+    }
+
+    // 1. Try direct ID / linkedSourceId match first
+    let targetLesson = sourceLesson.id
+      ? targetLessons.find(l => l && (l.linkedSourceId === sourceLesson.id || l.id === sourceLesson.id))
+      : null;
+
+    // 2. Otherwise match strictly within the SAME unit AND same title at the matching occurrence ordinal
+    if (!targetLesson) {
+      const sameUnitAndTitleMatches = targetLessons.filter(
+        l => l && this._normalizeSyncUnit(l.unit) === sUnit && this._normalizeSyncTitle(l.title) === sTitle
+      );
+      if (occurrenceOrdinal < sameUnitAndTitleMatches.length) {
+        targetLesson = sameUnitAndTitleMatches[occurrenceOrdinal];
+      }
+    }
 
     if (targetLesson) {
-      if (options.titles) {
-        targetLesson.title = sourceLesson.title;
-        targetLesson.unit = sourceLesson.unit || 'General Curriculum';
-      }
-      if (options.content) {
-        targetLesson.content = sourceLesson.content || '';
-      }
-      if (options.classwork) {
-        targetLesson.classwork = JSON.parse(JSON.stringify(sourceLesson.classwork || []));
-      }
-      if (syncLiSc) {
-        targetLesson.learningIntentions = [...cleanLi];
-        targetLesson.successCriteria = [...cleanSc];
-      }
-      targetLesson.isFloat = sourceLesson.isFloat || false;
-      targetLesson.isRevision = sourceLesson.isRevision || false;
+      this._applySourceFieldsToTargetLesson(targetLesson, sourceLesson, options);
     } else {
-      const newLinkedLesson = {
-        id: `l_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-        title: sourceLesson.title,
-        unit: sourceLesson.unit || 'General Curriculum',
-        content: options.content ? (sourceLesson.content || '') : '',
-        classwork: options.classwork ? JSON.parse(JSON.stringify(sourceLesson.classwork || [])) : [],
-        learningIntentions: syncLiSc ? [...cleanLi] : [],
-        successCriteria: syncLiSc ? [...cleanSc] : [],
-        isFloat: sourceLesson.isFloat || false,
-        isRevision: sourceLesson.isRevision || false
-      };
-      targetLessons.push(newLinkedLesson);
+      const newLinkedLesson = this._buildNewSyncedTargetLesson(sourceLesson, options, targetLessons.length);
+
+      // Insert in sequence relative to preceding source lesson or at the end of the matching unit block
+      let insertAt = -1;
+      if (sourceIndex > 0) {
+        const { sourceToTargetIdx } = this._matchSourceToTargetOneToOne(sourceLessons, targetLessons);
+        for (let prevS = sourceIndex - 1; prevS >= 0; prevS--) {
+          if (sourceToTargetIdx.has(prevS)) {
+            insertAt = sourceToTargetIdx.get(prevS) + 1;
+            break;
+          }
+        }
+      }
+      if (insertAt === -1) {
+        for (let tIdx = targetLessons.length - 1; tIdx >= 0; tIdx--) {
+          if (this._normalizeSyncUnit(targetLessons[tIdx]?.unit) === sUnit) {
+            insertAt = tIdx + 1;
+            break;
+          }
+        }
+      }
+
+      if (insertAt >= 0 && insertAt <= targetLessons.length) {
+        targetLessons.splice(insertAt, 0, newLinkedLesson);
+      } else {
+        targetLessons.push(newLinkedLesson);
+      }
     }
-    this.saveState();
+
+    if (doSave) {
+      this.saveState();
+    }
   }
 
   syncAllLinkedLessons(sourceClassId, targetClassId) {
@@ -1430,32 +1576,117 @@ export class StateStore {
   }
 
   syncAllLinkedLessonsWithOptions(sourceClassId, targetClassId, options = { classwork: true, titles: true, content: true, lisc: true }, filterAfterLockThreshold = false) {
-    const sourceLessons = this.data.lessonPlans[sourceClassId] || [];
-    const currentDateStr = this.currentDate;
-    let lessonsToSync = sourceLessons;
+    if (!sourceClassId || !targetClassId || sourceClassId === targetClassId) return;
+    const sourceLessons = Array.isArray(this.data.lessonPlans[sourceClassId])
+      ? this.data.lessonPlans[sourceClassId]
+      : [];
+    if (!Array.isArray(this.data.lessonPlans[targetClassId])) {
+      this.data.lessonPlans[targetClassId] = [];
+    }
+    const existingTarget = this.data.lessonPlans[targetClassId];
 
-    if (filterAfterLockThreshold) {
-      if (typeof window !== 'undefined' && window.Scheduler && typeof window.Scheduler.generateScheduleForClass === 'function') {
-        const { schedule } = window.Scheduler.generateScheduleForClass(sourceClassId);
-        const validLessonIds = new Set();
-        schedule.forEach(entry => {
-          if (entry.slot && entry.slot.date >= currentDateStr && entry.lesson) {
-            if (Array.isArray(entry.lesson.mergedLessonIds)) {
-              entry.lesson.mergedLessonIds.forEach(id => validLessonIds.add(id));
-            } else {
-              validLessonIds.add(entry.lesson.id);
+    // Mode 1: Full Curriculum Sync (!filterAfterLockThreshold)
+    // Mirrors the JSON import pipeline so every lesson (including identically-named Revision/Float/Test lessons across units)
+    // transmits 1-to-1 in exact unit and sequence order while preserving any class-specific pinned/test dates on matched target lessons.
+    if (!filterAfterLockThreshold) {
+      const { sourceToTargetIdx } = this._matchSourceToTargetOneToOne(sourceLessons, existingTarget);
+
+      if (options.titles !== false) {
+        const rebuiltTarget = sourceLessons.map((sLesson, sIdx) => {
+          if (sourceToTargetIdx.has(sIdx)) {
+            const matchedTarget = JSON.parse(JSON.stringify(existingTarget[sourceToTargetIdx.get(sIdx)]));
+            return this._applySourceFieldsToTargetLesson(matchedTarget, sLesson, options);
+          }
+          return this._buildNewSyncedTargetLesson(sLesson, options, sIdx);
+        });
+
+        // Clean any stale manual mergeWithNextId pointers if adjacent order changed
+        rebuiltTarget.forEach((lesson, idx) => {
+          if (lesson.mergeWithNextId) {
+            const next = rebuiltTarget[idx + 1];
+            if (!next || next.id !== lesson.mergeWithNextId) {
+              delete lesson.mergeWithNextId;
             }
           }
         });
-        lessonsToSync = sourceLessons.filter(l => validLessonIds.has(l.id));
+
+        this.data.lessonPlans[targetClassId] = rebuiltTarget;
       } else {
-        lessonsToSync = sourceLessons.filter(l => !l.testDate || l.testDate >= currentDateStr);
+        // Titles/sequence unchecked (syncing only tasks/notes/LI-SC onto matched target lessons without reordering)
+        sourceToTargetIdx.forEach((tIdx, sIdx) => {
+          this._applySourceFieldsToTargetLesson(existingTarget[tIdx], sourceLessons[sIdx], options);
+        });
       }
+
+      this.saveState();
+      return;
     }
 
-    lessonsToSync.forEach(sourceLesson => {
-      this.syncLinkedLessonWithOptions(sourceClassId, sourceLesson, targetClassId, options);
+    // Mode 2: Future-Only Sync (filterAfterLockThreshold === true)
+    const currentDateStr = this.currentDate;
+    let validLessonIds = null;
+    if (typeof window !== 'undefined' && window.Scheduler && typeof window.Scheduler.generateScheduleForClass === 'function') {
+      const { schedule } = window.Scheduler.generateScheduleForClass(sourceClassId);
+      validLessonIds = new Set();
+      schedule.forEach(entry => {
+        if (entry.slot && entry.slot.date >= currentDateStr && entry.lesson) {
+          if (Array.isArray(entry.lesson.mergedLessonIds)) {
+            entry.lesson.mergedLessonIds.forEach(id => validLessonIds.add(id));
+          } else {
+            validLessonIds.add(entry.lesson.id);
+          }
+        }
+      });
+    }
+
+    const { sourceToTargetIdx } = this._matchSourceToTargetOneToOne(sourceLessons, existingTarget);
+    // Track live target references (not static indices) so splice insertions never shift subsequent matches
+    const sourceToTargetObj = new Map();
+    sourceToTargetIdx.forEach((tIdx, sIdx) => {
+      sourceToTargetObj.set(sIdx, existingTarget[tIdx]);
     });
+
+    sourceLessons.forEach((sLesson, sIdx) => {
+      if (!sLesson) return;
+      const isFuture = validLessonIds
+        ? validLessonIds.has(sLesson.id)
+        : (!sLesson.testDate || sLesson.testDate >= currentDateStr);
+      if (!isFuture) return;
+
+      const matchedObj = sourceToTargetObj.get(sIdx);
+      if (matchedObj) {
+        this._applySourceFieldsToTargetLesson(matchedObj, sLesson, options);
+      } else {
+        const newLesson = this._buildNewSyncedTargetLesson(sLesson, options, sIdx);
+        let insertAt = -1;
+        for (let prevS = sIdx - 1; prevS >= 0; prevS--) {
+          const prevTargetObj = sourceToTargetObj.get(prevS);
+          if (prevTargetObj) {
+            const curPos = existingTarget.indexOf(prevTargetObj);
+            if (curPos !== -1) {
+              insertAt = curPos + 1;
+              break;
+            }
+          }
+        }
+        if (insertAt === -1) {
+          const sUnit = this._normalizeSyncUnit(sLesson.unit);
+          for (let tIdx = existingTarget.length - 1; tIdx >= 0; tIdx--) {
+            if (this._normalizeSyncUnit(existingTarget[tIdx]?.unit) === sUnit) {
+              insertAt = tIdx + 1;
+              break;
+            }
+          }
+        }
+        if (insertAt >= 0 && insertAt <= existingTarget.length) {
+          existingTarget.splice(insertAt, 0, newLesson);
+        } else {
+          existingTarget.push(newLesson);
+        }
+        sourceToTargetObj.set(sIdx, newLesson);
+      }
+    });
+
     this.saveState();
   }
 }

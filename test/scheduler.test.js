@@ -704,6 +704,96 @@ console.log('\nTest 15: Monday-Aligned Week Separation & Term 1 "Week 0" Option'
   }
 }
 
+// 16. Multi-Unit Linked Class Curriculum Sync (Prevents Cross-Unit "Revision 1" Collisions & Missing Lessons)
+console.log('\nTest 16: Multi-Unit Linked Class Curriculum Sync (Zero Cross-Unit Revision Collisions)');
+{
+  const origClasses = JSON.parse(JSON.stringify(state.data.classes));
+  const origPlans = JSON.parse(JSON.stringify(state.data.lessonPlans));
+
+  try {
+    state.data.classes.push(
+      { id: 'c_12mgn9', name: '12MGN9', subject: 'General Maths', color: '#ffffff', details: 'S2.4', linkedClassIds: ['c_12mgn10'] },
+      { id: 'c_12mgn10', name: '12MGN10', subject: 'General Maths', color: '#1e293b', details: 'S2.4', linkedClassIds: ['c_12mgn9'] }
+    );
+
+    // Reproduce exact user structure: multiple units each containing "Revision 1", "Revision 2", and duplicate-titled lessons
+    state.data.lessonPlans['c_12mgn9'] = [
+      { id: 's_1', title: 'Chapter 1 Test', unit: 'Univariate Data', isTestMilestone: true, classwork: [] },
+      { id: 's_2', title: '2B', unit: 'Univariate Data', classwork: [{ type: 'Textbook', work: '2B Q1-5', link: '' }] },
+      { id: 's_3', title: '2C', unit: 'Univariate Data', classwork: [{ type: 'Textbook', work: '2C Q1-6', link: '' }] },
+      { id: 's_4', title: 'Revision 1', unit: 'Univariate Data', isRevision: true, classwork: [{ type: 'Worksheets', work: 'Univariate Rev Sheet 1', link: '' }] },
+      { id: 's_5', title: '2D-F', unit: 'Univariate Data', classwork: [] },
+      { id: 's_6', title: '2G', unit: 'Univariate Data', classwork: [] },
+      { id: 's_7', title: 'Revision 2', unit: 'Univariate Data', isRevision: true, classwork: [] },
+      { id: 's_8', title: '3A', unit: 'Recursion & Financial', classwork: [] },
+      { id: 's_9', title: 'Revision 1', unit: 'Recursion & Financial', isRevision: true, classwork: [{ type: 'Worksheets', work: 'Finance Rev Sheet 1', link: '' }] },
+      { id: 's_10', title: 'Revision', unit: 'Networks', isRevision: true, classwork: [{ type: 'Worksheets', work: 'Networks Sheet A', link: '' }] },
+      { id: 's_11', title: 'Revision', unit: 'Networks', isRevision: true, classwork: [{ type: 'Worksheets', work: 'Networks Sheet B', link: '' }] },
+      { id: 's_12', title: 'Revision 1', unit: 'Networks', isRevision: true, classwork: [{ type: 'Worksheets', work: 'Networks Rev 1', link: '' }] },
+      { id: 's_13', title: 'Revision 2', unit: 'Networks', isRevision: true, classwork: [] },
+      { id: 's_14', title: 'Networks Test', unit: 'Networks', isTestMilestone: true, classwork: [] }
+    ];
+
+    // 16A. Sync into empty linked class: all 14 lessons transmit in exact unit order (zero dropped lessons, zero cross-unit overwrites!)
+    state.data.lessonPlans['c_12mgn10'] = [];
+    state.syncAllLinkedLessons('c_12mgn9', 'c_12mgn10');
+
+    const synced10 = state.lessonPlans['c_12mgn10'];
+    assert(
+      synced10.length === 14 &&
+      synced10.every((l, idx) => l.title === state.lessonPlans['c_12mgn9'][idx].title && l.unit === state.lessonPlans['c_12mgn9'][idx].unit),
+      `Full linked sync transmits all 14/14 lessons (including repeated "Revision 1", "Revision 2", and same-unit duplicate "Revision" titles) in exact unit order`
+    );
+    assert(
+      synced10[3].unit === 'Univariate Data' && synced10[3].title === 'Revision 1' &&
+      synced10[11].unit === 'Networks' && synced10[11].title === 'Revision 1',
+      `Lesson #4 stays "Univariate Data — Revision 1" and is never overwritten by "Networks — Revision 1"`
+    );
+
+    // 16B. Simulate previously-corrupted target sequence (92-lesson bug state with target class's own testDate & pinnedDate)
+    // and verify syncing repairs the sequence while preserving target class's independent dates!
+    state.data.lessonPlans['c_12mgn10'] = [
+      { id: 't_1', title: 'Chapter 1 Test', unit: 'Univariate Data', isTestMilestone: true, testDate: '2026-03-12', testPeriodId: 'p2', testSlotKey: '2026-03-12_p2' },
+      { id: 't_2', title: '2B', unit: 'Univariate Data', isPinned: true, pinnedDate: '2026-02-10', pinnedPeriodId: 'p1', pinnedSlotKey: '2026-02-10_p1' },
+      { id: 't_3', title: '2C', unit: 'Univariate Data' },
+      { id: 't_corrupt', title: 'Revision 1', unit: 'Networks', isRevision: true }, // Corrupted unit sitting inside Univariate Data!
+      { id: 't_5', title: '2D-F', unit: 'Univariate Data' },
+      { id: 't_6', title: '2G', unit: 'Univariate Data' }
+    ];
+
+    state.syncAllLinkedLessons('c_12mgn9', 'c_12mgn10');
+    const repaired10 = state.lessonPlans['c_12mgn10'];
+    assert(
+      repaired10.length === 14 &&
+      repaired10[3].unit === 'Univariate Data' &&
+      repaired10[3].classwork[0]?.work === 'Univariate Rev Sheet 1' &&
+      repaired10[11].unit === 'Networks' &&
+      repaired10[0].testDate === '2026-03-12' &&
+      repaired10[1].isPinned === true &&
+      repaired10[1].pinnedDate === '2026-02-10',
+      `Re-syncing repairs a previously corrupted partial sequence back to 14 ordered lessons while preserving target class's own testDate & pinnedDate`
+    );
+
+    // 16C. Single-lesson sync on "Networks — Revision 1" updates ONLY Networks' Revision 1, leaving Univariate Data's Revision 1 untouched!
+    const updatedNetworksRev1 = {
+      ...state.lessonPlans['c_12mgn9'][11],
+      classwork: [{ type: 'Worksheets', work: 'Updated Networks Exam Prep', link: '' }]
+    };
+    state.data.lessonPlans['c_12mgn9'][11] = updatedNetworksRev1;
+    state.syncLinkedLesson('c_12mgn9', updatedNetworksRev1, 'c_12mgn10');
+
+    assert(
+      state.lessonPlans['c_12mgn10'][11].classwork[0]?.work === 'Updated Networks Exam Prep' &&
+      state.lessonPlans['c_12mgn10'][3].classwork[0]?.work === 'Univariate Rev Sheet 1' &&
+      state.lessonPlans['c_12mgn10'][8].classwork[0]?.work === 'Finance Rev Sheet 1',
+      `Single-lesson sync on "Networks — Revision 1" updates only Networks and never mutates earlier units' "Revision 1" lessons`
+    );
+  } finally {
+    state.data.classes = origClasses;
+    state.data.lessonPlans = origPlans;
+  }
+}
+
 console.log(`\n==========================================`);
 console.log(`Test Results: ${passes} PASSED, ${fails} FAILED`);
 console.log(`==========================================\n`);

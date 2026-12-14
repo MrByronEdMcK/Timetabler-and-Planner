@@ -164,8 +164,10 @@ export const LessonUI = {
     const content = document.getElementById('lesson-content-input').value;
     const floatCheck = document.getElementById('lesson-float-check');
     const revisionCheck = document.getElementById('lesson-revision-check');
+    const testCheck = document.getElementById('lesson-test-check');
     const isFloat = floatCheck ? floatCheck.checked : false;
     const isRevision = revisionCheck ? revisionCheck.checked : false;
+    const isTestMilestone = testCheck ? testCheck.checked : false;
 
     if (!title) {
       alert('Please enter a lesson title before syncing.');
@@ -185,7 +187,8 @@ export const LessonUI = {
       successCriteria: successCriteria,
       classwork: classwork,
       isFloat: isFloat,
-      isRevision: isRevision
+      isRevision: isRevision,
+      isTestMilestone: isTestMilestone
     };
 
     const linkedClasses = state.getLinkedClasses(classId);
@@ -275,7 +278,9 @@ export const LessonUI = {
 
     linked.forEach(targetClass => {
       state.syncAllLinkedLessonsWithOptions(classId, targetClass.id, options, filterAfterLockThreshold);
+      this.validateAndClearInvalidAnchorsAfterReorder(targetClass.id);
     });
+    state.saveState();
 
     const linkedNames = linked.map(l => l.name).join(', ');
     const backdrop = document.getElementById('modal-sync-options-backdrop');

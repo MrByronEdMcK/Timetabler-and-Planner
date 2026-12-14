@@ -1780,6 +1780,13 @@ def run():
     runner.assert_true('weekZeroCycleWeek' in st_js and 'weekZeroCycleWeek' in ttm_code, 'state.js and timetableManager.js persist and apply Week 0 cycle rotation selection')
     runner.assert_true('TermManager.getWeekNumberForDate(' in lesson_ui_code, 'lessonUI.js Assessment/Pin Slot picker groups slots strictly by Monday-aligned calendar weeks')
 
+    # -------------------------------------------------------------------------
+    # TEST 44: Unit-Aware 1-to-1 Linked Class Curriculum Sync (No Cross-Unit Collisions)
+    # -------------------------------------------------------------------------
+    print("\nTest 44: Unit-Aware 1-to-1 Linked Class Curriculum Sync")
+    runner.assert_true('_matchSourceToTargetOneToOne(' in st_js and 'linkedSourceId' in st_js, 'state.js implements strict 1-to-1 unit-aware linked lesson matching with linkedSourceId')
+    runner.assert_true('l.title.trim().toLowerCase() === sourceLesson.title.trim().toLowerCase() || l.id === sourceLesson.id' not in st_js, 'state.js removes legacy unit-blind global title find() that caused cross-unit Revision collisions')
+
     print('\n==================================================')
     print(f'Test Results: {runner.passes} PASSED, {runner.fails} FAILED')
     print('==================================================\n')
