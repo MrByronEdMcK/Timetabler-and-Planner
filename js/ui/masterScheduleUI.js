@@ -486,14 +486,26 @@ export const MasterScheduleUI = {
               const lesson = mapped ? mapped.lesson : null;
 
               let lessonTitle = `<span style="color:var(--text-dim); font-style:italic;">No lesson plan</span>`;
+              let periodTilesHtml = '';
               if (lesson) {
-                let tags = '';
-                if (lesson.isMerged) tags += `<span class="tag tag-merged" style="font-size:0.68rem; padding:0.1rem 0.35rem; margin-right:0.25rem;">🔀 Combined Class</span> `;
-                if (lesson.isPinned) tags += `<span class="tag master-pin-badge" title="Pinned to this calendar slot">📌 Pinned</span> `;
-                if (lesson.isFloat) tags += `🎈 `;
-                if (lesson.isRevision) tags += `⭐ `;
-                if (lesson.isTestMilestone) tags += `🎯 `;
-                lessonTitle = `<div>${tags}<strong>${escapeHtml(lesson.title)}</strong></div>`;
+                const tiles = [];
+                if (lesson.isMerged) {
+                  tiles.push(`<span class="master-badge-tile tile-merged" title="Combined / Merged Class">🔀 Merged</span>`);
+                }
+                if (lesson.isPinned) {
+                  tiles.push(`<span class="master-badge-tile tile-pinned master-pin-badge" title="Pinned to this calendar slot">📌 Pinned</span>`);
+                }
+                if (lesson.isFloat) {
+                  tiles.push(`<span class="master-badge-tile tile-float" title="Float / Catch-Up Lesson">🎈 Float</span>`);
+                }
+                if (lesson.isRevision) {
+                  tiles.push(`<span class="master-badge-tile tile-revision" title="Revision Lesson">⭐ Revision</span>`);
+                }
+                if (lesson.isTestMilestone) {
+                  tiles.push(`<span class="master-badge-tile tile-assessment" title="Scheduled Assessment">🎯 Assessment</span>`);
+                }
+                periodTilesHtml = tiles.join('');
+                lessonTitle = `<div><strong>${escapeHtml(lesson.title)}</strong></div>`;
               }
 
               let slotBtnHtml = '';
@@ -510,23 +522,21 @@ export const MasterScheduleUI = {
                 }
               }
 
-              const isMerged = lesson && lesson.isMerged;
-              const isFloat = lesson && lesson.isFloat;
+              const isMerged = Boolean(lesson && lesson.isMerged);
+              const isFloat = Boolean(lesson && lesson.isFloat);
               const isPinned = Boolean(lesson && lesson.isPinned);
+              const isRevision = Boolean(lesson && lesson.isRevision);
+              const isAssessment = Boolean(lesson && lesson.isTestMilestone);
 
               const isLight = (state.theme === 'light');
               const cellStyle = getClassCellStyles(classObj.color, !isLight);
-              const classTitleColor = isMerged ? (isLight ? '#6d28d9' : '#c4b5fd') : cellStyle.textColor;
-              const slotBg = isMerged
-                ? (isLight ? 'rgba(139, 92, 246, 0.12)' : 'rgba(139, 92, 246, 0.25)')
-                : cellStyle.bg;
-              const slotBorder = isMerged
-                ? '1px solid rgba(139, 92, 246, 0.4)'
-                : cellStyle.cardBorder;
-              const barColor = isMerged ? '#8b5cf6' : cellStyle.accentBar;
+              const classTitleColor = cellStyle.textColor;
+              const slotBg = cellStyle.bg;
+              const slotBorder = cellStyle.cardBorder;
+              const barColor = cellStyle.accentBar;
 
               slotsHtml += `
-                <div class="master-slot-item ${isMerged ? 'is-merged' : ''} ${isFloat ? 'is-float' : ''} ${isPinned ? 'is-pinned' : ''}" 
+                <div class="master-slot-item ${isMerged ? 'is-merged' : ''} ${isFloat ? 'is-float' : ''} ${isPinned ? 'is-pinned' : ''} ${isRevision ? 'is-revision' : ''} ${isAssessment ? 'is-assessment' : ''}" 
                      draggable="${lesson ? 'true' : 'false'}" 
                      style="background:${slotBg} !important; border:${slotBorder} !important; border-left:4px solid ${barColor} !important; cursor:${lesson ? 'grab' : 'pointer'}; padding:0.55rem; border-radius:var(--radius-sm); margin-bottom:0.4rem;"
                      data-class-id="${escapeHtml(classObj.id)}" ${lesson ? `data-lesson-id="${escapeHtml(lesson.id)}"` : ''}
@@ -540,8 +550,8 @@ export const MasterScheduleUI = {
                       ${slotBtnHtml}
                     </div>
                   </div>
-                  <div style="font-size:0.73rem; color:var(--text-muted); font-weight:700; margin-bottom:0.25rem;">
-                    ${escapeHtml(s.periodName)}
+                  <div class="master-period-row" style="font-size:0.73rem; color:var(--text-muted); font-weight:700; margin-bottom:0.25rem; display:flex; align-items:center; gap:0.3rem; flex-wrap:wrap;">
+                    <span>${escapeHtml(s.periodName)}</span>${periodTilesHtml}
                   </div>
                   <div style="color:var(--text-main); font-weight:600; font-size:0.82rem; line-height:1.25;">
                     ${lessonTitle}

@@ -142,7 +142,7 @@
       details: `
         <p>When creating or editing a lesson (or viewing a slot in the Master Pacing Calendar), you can anchor an Assessment (🎯) or Pin a lesson (📌) to a specific calendar slot.</p>
         <ul>
-          <li><strong>Anchored Target &amp; Calendar Badge:</strong> Pinned lessons show a <strong>📌 Pinned</strong> indicator and highlighted border in View 4, and all preceding lessons must occur on or before the pinned slot (just like assessments).</li>
+          <li><strong>Anchored Target &amp; Period-Line Tiles:</strong> Pinned lessons, Merged classes, Revisions, Assessments, and Floats display clean status tiles (e.g. <strong>📌 Pinned</strong>, <strong>🔀 Merged</strong>, <strong>⭐ Revision</strong>, <strong>🎯 Assessment</strong>, <strong>🎈 Float</strong>) inline with the period name in View 4 while preserving each class's colour theme, and all preceding lessons must occur on or before a pinned slot (just like assessments).</li>
           <li><strong>Float / Revision / Max Capacity Rules:</strong> Adding <strong>🎈 + Float</strong>, shifting <strong>⭐ + Revision</strong>, and showing <strong>🔒 Max</strong> before a pinned lesson follow the exact same capacity rules as assessments.</li>
           <li><strong>Prior-Lesson Merging:</strong> Unlike assessments (which never merge), a pinned lesson <em>can</em> merge with preceding lesson(s) onto its pinned slot when time is tight, while post-pin lessons remain scheduled strictly after it.</li>
         </ul>

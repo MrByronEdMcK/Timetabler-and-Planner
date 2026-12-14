@@ -920,7 +920,15 @@ console.log('\nTest 17: Pinned Lesson Calendar Indicator, Slot Capacity Rules, C
       `Assessment lessons (isTestMilestone) still reject merging with prior lessons`
     );
 
-    // 17E. Master Pacing Calendar UI renders 📌 Pinned badge and .is-pinned class
+    // 17E. Master Pacing Calendar UI renders period-line tiles (🔀 Merged, 📌 Pinned, ⭐ Revision, 🎯 Assessment, 🎈 Float) and preserves standard class card color
+    state.data.lessonPlans['c1'] = [
+      { id: 'tile_float', title: 'Float Catch-Up', unit: 'Algebra', isFloat: true },
+      { id: 'tile_rev', title: 'Topic Revision', unit: 'Algebra', isRevision: true },
+      { id: 'tile_m1', title: 'Part A', unit: 'Algebra', mergeWithNextId: 'tile_m2_pin' },
+      { id: 'tile_m2_pin', title: 'Part B', unit: 'Algebra', isPinned: true, pinnedDate: c1Slots[2].date, pinnedPeriodId: c1Slots[2].periodId, pinnedSlotKey: `${c1Slots[2].date}_${c1Slots[2].periodId}` },
+      { id: 'tile_assess', title: 'Algebra SAC', unit: 'Algebra', isTestMilestone: true, testDate: c1Slots[3].date, testPeriodId: c1Slots[3].periodId, testSlotKey: `${c1Slots[3].date}_${c1Slots[3].periodId}` }
+    ];
+
     const gridEl = { innerHTML: '', querySelectorAll() { return []; }, addEventListener() {} };
     globalThis.document = {
       getElementById(id) { return id === 'master-calendar-grid-container' ? gridEl : null; },
@@ -929,21 +937,33 @@ console.log('\nTest 17: Pinned Lesson Calendar Indicator, Slot Capacity Rules, C
       querySelectorAll() { return []; },
       addEventListener() {}
     };
-    const pinTerm = TermManager.getTermForDate(pinSlot2.date) || state.terms[0];
-    const pinWeek = TermManager.getWeekNumberForDate(pinTerm, pinSlot2.date);
+    const startTerm = TermManager.getTermForDate(c1Slots[0].date) || state.terms[0];
+    const startWeek = TermManager.getWeekNumberForDate(startTerm, c1Slots[0].date);
+    const endTerm = TermManager.getTermForDate(c1Slots[3].date) || startTerm;
+    const endWeek = TermManager.getWeekNumberForDate(endTerm, c1Slots[3].date);
     MasterScheduleUI.rangeMode = 'RANGE';
-    MasterScheduleUI.startTermId = pinTerm.id;
-    MasterScheduleUI.startWeekNum = pinWeek;
-    MasterScheduleUI.endTermId = pinTerm.id;
-    MasterScheduleUI.endWeekNum = pinWeek;
+    MasterScheduleUI.startTermId = startTerm.id;
+    MasterScheduleUI.startWeekNum = startWeek;
+    MasterScheduleUI.endTermId = endTerm.id;
+    MasterScheduleUI.endWeekNum = endWeek;
     MasterScheduleUI.selectedClassIds = ['c1'];
     MasterScheduleUI.renderCalendarGrid();
 
     assert(
-      gridEl.innerHTML.includes('master-pin-badge') &&
-      gridEl.innerHTML.includes('📌 Pinned') &&
-      gridEl.innerHTML.includes('is-pinned'),
-      `MasterScheduleUI.renderCalendarGrid displays the "📌 Pinned" badge and .is-pinned highlight class on pinned calendar cards`
+      gridEl.innerHTML.includes('master-period-row') &&
+      gridEl.innerHTML.includes('tile-merged') && gridEl.innerHTML.includes('🔀 Merged') &&
+      gridEl.innerHTML.includes('tile-pinned') && gridEl.innerHTML.includes('📌 Pinned') &&
+      gridEl.innerHTML.includes('tile-revision') && gridEl.innerHTML.includes('⭐ Revision') &&
+      gridEl.innerHTML.includes('tile-assessment') && gridEl.innerHTML.includes('🎯 Assessment') &&
+      gridEl.innerHTML.includes('tile-float') && gridEl.innerHTML.includes('🎈 Float'),
+      `MasterScheduleUI.renderCalendarGrid renders inline period-row tiles for Merged, Pinned, Revision, Assessment, and Float lessons`
+    );
+
+    assert(
+      !gridEl.innerHTML.includes('#8b5cf6') &&
+      !gridEl.innerHTML.includes('rgba(139, 92, 246') &&
+      gridEl.innerHTML.includes('<div><strong>Merged: Part A, Part B</strong></div>'),
+      `Merged calendar cards keep their standard class color/border (not full purple) and render a clean tag-free lesson title row`
     );
   } finally {
     globalThis.document = origDoc;
