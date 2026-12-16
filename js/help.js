@@ -8,15 +8,33 @@
 
   const HELP_TOPICS = [
     {
+      id: 'interactive-tutorial',
+      cat: 'all',
+      title: '🎓 Hands-On Class Setup, Practice Sandbox & Power Features Tour',
+      icon: '🎓',
+      keywords: 'tutorial walkthrough onboarding guided tour first class week 1 setup sandbox revert existing classes power features accent theme appearance',
+      summary: 'Interactive two-stage coach with a safe temporary Practice Sandbox (reverts back to your real classes anytime) or a live walkthrough alongside your existing classes.',
+      details: `
+        <p>Launch the interactive coach anytime from the banner at the top of this Help modal or via <strong>⚙️ Settings → Launch Interactive Tutorial</strong>:</p>
+        <ul>
+          <li><strong>New Users (Clean First-Class Setup):</strong> Builds one of your real classes and its first week of lessons across Views 1–5 and keeps everything you create.</li>
+          <li><strong>Existing Users — Practice in a Fresh Temporary Planner (Sandbox):</strong> Temporarily snapshots your planner so you can practice creating a class &amp; Week 1 lessons on a clean canvas, with a 1-click <strong>↩️ Revert to My Planner</strong> button at any point and automatic restoration at the end.</li>
+          <li><strong>Existing Users — Step Through With Existing Classes:</strong> Walks through all 5 views directly alongside your real classes, timetable, and schedule without replacing or altering anything.</li>
+          <li><strong>Stage 2 — Power Features Tour:</strong> A fast 5-stop tour showcasing the <code>.docx</code> Word Curriculum Builder, Parallel Class Linking &amp; Cross-Year Transfer, 3-Pass Conflict Resolution, Lock Threshold, and Offline Backups &amp; Themes.</li>
+        </ul>
+      `
+    },
+    {
       id: 'school-terms',
       cat: 'terms',
-      title: 'Australian School Terms Configuration',
+      title: 'Australian School Terms & Term 1 "Week 0" Configuration',
       icon: '📅',
-      keywords: 'term dates start end calendar 4 terms holiday leap year active duration school days',
-      summary: 'Specify start and end dates for the 4 school terms. Lessons are automatically scheduled only during active term dates.',
+      keywords: 'term dates start end calendar 4 terms holiday leap year active duration school days week 0 mid-week',
+      summary: 'Specify start and end dates for the 4 school terms (with optional Term 1 Week 0 support). Lessons are automatically scheduled only during active term dates.',
       details: `
         <p>Configure the official dates for Terms 1 through 4. The timetable rotation engine and lesson scheduler only schedule classes on weekdays falling within active term date windows.</p>
         <ul>
+          <li><strong>Term 1 "Week 0" Support:</strong> If Term 1 begins mid-week (e.g. Wednesday or Thursday), tick <strong>Start with Week 0</strong> on the Term 1 card so Week 1 aligns cleanly to the first full Monday.</li>
           <li><strong>Holiday Breaks:</strong> Days between terms (autumn, winter, spring, and summer holidays) are automatically excluded.</li>
           <li><strong>Leap Years:</strong> February 29 leap days are safely handled without offset errors.</li>
           <li><strong>Duration Badges:</strong> Each term card automatically displays the calculated total teaching weeks based on your start and end dates.</li>
@@ -104,15 +122,16 @@
     {
       id: 'ordered-curriculum',
       cat: 'curriculum',
-      title: 'Ordered Lesson Sequence & Curriculum Manager',
+      title: 'Ordered Lesson Sequence, Batch Entry & Unit Manager',
       icon: '📚',
-      keywords: 'curriculum lessons sequence units topics drag drop reorder order hover actions duplicate',
-      summary: 'Organize lesson plans into units/topics with drag-and-drop reordering.',
+      keywords: 'curriculum lessons sequence units topics drag drop reorder order hover actions duplicate comma batch learning intentions success criteria',
+      summary: 'Organize lesson plans into units/topics with comma-separated batch creation, LI & SC, and drag-and-drop reordering.',
       details: `
-        <p>View 3 allows you to map out your full year\'s curriculum for each class, organized into sequential topic groups.</p>
+        <p>View 3 allows you to map out your full year's curriculum for each class, organized into sequential topic/unit groups.</p>
         <ul>
-          <li><strong>Drag & Drop:</strong> Drag lesson cards to easily reorder them within or across topics.</li>
-          <li><strong>Topic Management:</strong> Collapse or expand topics, duplicate lesson plans, or insert buffer float lessons.</li>
+          <li><strong>Fast Comma-Separated Batch Entry:</strong> Enter comma-separated titles (e.g. <code>6G, 6H, 6I</code>) in the Add Lesson modal to create multiple sequential lessons in one go.</li>
+          <li><strong>Learning Intentions, Success Criteria &amp; Tasks:</strong> Attach structured LI &amp; SC items, 3-field Classwork/Homework tasks (with material links), and rich teaching notes to any lesson.</li>
+          <li><strong>Lesson &amp; Unit Reordering:</strong> Drag lesson cards to reorder them within or across units, or drag unit headers (and use <strong>▲ / ▼</strong> buttons) to reorder entire units.</li>
           <li><strong>Hover Controls:</strong> Hovering over any lesson card reveals quick actions to View details, Edit, Pin dates, Duplicate, Tag as Float/Revision, or Delete.</li>
         </ul>
       `
@@ -264,15 +283,16 @@
     {
       id: 'lesson-timer',
       cat: 'homework',
-      title: '⏱️ Whiteboard Lesson Countdown Timer',
+      title: '⏱️ Whiteboard Lesson Countdown Timer & Draggable Break Pacer',
       icon: '⏱️',
-      keywords: 'timer countdown lesson time bell whiteboard add timer start end editable',
-      summary: 'Classroom countdown timer that synchronizes with the scheduled lesson period.',
+      keywords: 'timer countdown lesson time bell whiteboard add timer start end editable break pacer 3 min 5 min pin chime',
+      summary: 'Classroom countdown timer synced to bell times with draggable 3m/5m movement breaks, floating Work/Break pacer bubble, and background pinning.',
       details: `
-        <p>Click "Add Timer" in Whiteboard Mode to display an on-screen lesson timer for your students.</p>
+        <p>Click <strong>"Add Timer"</strong> in Whiteboard Mode to display an on-screen lesson timer and break pacer for your students.</p>
         <ul>
-          <li><strong>Automatic Period Sync:</strong> If a lesson is currently in session, the timer automatically initializes to start and end at the scheduled period times from your timetable settings.</li>
-          <li><strong>Editable End Time:</strong> If outside lesson times, you can set a custom end time to run focused activity countdowns.</li>
+          <li><strong>Automatic Period &amp; Double-Lesson Sync:</strong> If a lesson is currently in session, the timer automatically locks to your scheduled period times (including back-to-back double periods).</li>
+          <li><strong>Draggable 3m / 5m Break Pacer:</strong> Add 0–5 short breaks (3 or 5 minutes each), drag green break blocks anywhere along the timeline, or click <strong>Re-space</strong> to distribute breaks evenly across remaining time.</li>
+          <li><strong>Pin, Chime &amp; Custom End Time:</strong> Toggle the audio transition chime (🔔), click <strong>Pin</strong> on manual timers so they keep running across views, or edit the end time directly for custom activity countdowns.</li>
         </ul>
       `
     },

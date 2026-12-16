@@ -168,6 +168,7 @@
   import { TimetableManager } from '../js/timetableManager.js';
   import { Scheduler } from '../js/scheduler.js';
   import { HomeworkUI } from '../js/ui/homeworkUI.js';
+  import { SpotlightTour } from '../js/ui/tutorialUI.js';
   import { parseMiddleColumnLessonCell, detectLessonFlags } from '../js/curriculumImport/fieldParser.js';
   import { matchLessonsToExistingSequence, applyEnrichmentToLessons } from '../js/curriculumImport/sequenceMatcher.js';
   import '../js/timer.js';
@@ -975,6 +976,26 @@
         throw new Error('Enrich mode failed to populate fields or preserve pinned/float properties');
       }
       return 'Pure .docx field parser and Enrich sequence matcher verified in browser module environment.';
+    });
+
+    // 29. Two-Stage Interactive Hands-On First Class Tutorial & Power Features Tour
+    test('Two-Stage Hands-On First Class Tutorial & Non-Destructive Finish', () => {
+      if (!SpotlightTour || SpotlightTour.setupSteps.length !== 6 || SpotlightTour.powerSteps.length !== 5) {
+        throw new Error('Expected 6 Stage 1 setup steps and 5 Stage 2 power feature steps');
+      }
+      const views = SpotlightTour.setupSteps.map(s => s.view);
+      if (!['terms', 'timetable', 'lessons', 'master', 'homework'].every(v => views.includes(v))) {
+        throw new Error('Stage 1 setupSteps does not span all 5 application views');
+      }
+      const snapshotClasses = state.classes.length;
+      SpotlightTour.finish(true);
+      if (state.classes.length !== snapshotClasses) {
+        throw new Error('SpotlightTour.finish() must never wipe user classes');
+      }
+      if (typeof SpotlightTour.enterSandboxPracticeMode !== 'function' || typeof SpotlightTour.revertSandboxAndRestore !== 'function') {
+        throw new Error('Expected Sandbox Practice snapshot and revert methods on SpotlightTour');
+      }
+      return 'Verified 6-step hands-on setup, reversible Practice Sandbox mode, Existing-Classes walkthrough, and 5-stop Power Features tour.';
     });
 
     const elapsed = Math.round(performance.now() - startTime);

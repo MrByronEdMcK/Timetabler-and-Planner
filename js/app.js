@@ -19,7 +19,10 @@ import { DocxImportUI } from './ui/docxImportUI.js';
 import { MasterScheduleUI } from './ui/masterScheduleUI.js';
 import { ConflictModal } from './ui/conflictModal.js';
 import { HomeworkUI } from './ui/homeworkUI.js';
+import { SpotlightTour, TutorialUI } from './ui/tutorialUI.js';
 import './timer.js';
+
+export { SpotlightTour, TutorialUI };
 
 const _urlParamsInit = (typeof window !== 'undefined' && window.location)
   ? new URLSearchParams(window.location.search)
@@ -120,161 +123,6 @@ export function switchView(targetView) {
 
   renderViewIfDirty(targetView);
 }
-
-// Interactive Spotlight Tour Engine
-export const SpotlightTour = {
-  currentStep: 0,
-  steps: [
-    {
-      view: 'terms',
-      targetId: 'term-cards-container',
-      title: '🗓️ Step 1: Term Calendar & Blockouts',
-      text: 'Configure start and end dates for the 4 school terms. Add Sports Carnivals, Assemblies, and Holidays to bypass blocked days automatically!'
-    },
-    {
-      view: 'timetable',
-      targetId: 'btn-open-period-config',
-      title: '⚙️ Step 2: Period Customization & 12h/24h Time',
-      text: 'Customize period start and end times with native time inputs. Reorder periods and position Recess & Lunch breaks anywhere you like!'
-    },
-    {
-      view: 'timetable',
-      targetId: 'timetable-grid-container',
-      title: '🧩 Step 3: Assign Classes Inline',
-      text: 'Click any cell to assign a class! Type to autocomplete existing classes or create a new class inline with custom room details.'
-    },
-    {
-      view: 'lessons',
-      targetId: 'btn-open-lesson-modal',
-      title: '📚 Step 4: Curriculum Lessons & Drag-to-Reorder',
-      text: 'Add ordered lesson plans with unit autocomplete. Tag "Revision" lessons for pruning and drag & drop cards to reorder your sequence!'
-    },
-    {
-      view: 'master',
-      targetId: 'master-calendar-nav-bar',
-      title: '🎯 Step 5: Master Pacing Calendar Matrix',
-      text: 'View your year-long schedule in a visual calendar matrix! Switch terms/weeks quickly and resolve pacing conflicts with 1-click!'
-    }
-  ],
-
-  init() {
-    try {
-      const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get('notour') || urlParams.get('view') || urlParams.get('modal')) {
-        return;
-      }
-    } catch (e) {}
-    if (!state.data.tutorialCompleted) {
-      setTimeout(() => this.start(), 400);
-    }
-  },
-
-  start() {
-    this.currentStep = 0;
-    this.showStep(0);
-  },
-
-  showStep(index) {
-    if (index < 0 || index >= this.steps.length) return;
-
-    document.querySelectorAll('.tour-target-highlighted').forEach(el => el.classList.remove('tour-target-highlighted'));
-
-    this.currentStep = index;
-    const step = this.steps[index];
-
-    switchView(step.view);
-
-    setTimeout(() => {
-      const targetEl = document.getElementById(step.targetId);
-      if (!targetEl) return;
-
-      targetEl.classList.add('tour-target-highlighted');
-      const rect = targetEl.getBoundingClientRect();
-      this.renderSpotlight(rect, step);
-    }, 150);
-  },
-
-  renderSpotlight(rect, step) {
-    let backdrop = document.getElementById('tour-backdrop');
-    let ring = document.getElementById('tour-ring');
-    let tooltip = document.getElementById('tour-tooltip');
-
-    if (!backdrop) {
-      backdrop = document.createElement('div');
-      backdrop.id = 'tour-backdrop';
-      backdrop.className = 'tour-spotlight-backdrop';
-      document.body.appendChild(backdrop);
-    }
-
-    if (!ring) {
-      ring = document.createElement('div');
-      ring.id = 'tour-ring';
-      ring.className = 'tour-spotlight-ring';
-      document.body.appendChild(ring);
-    }
-
-    if (!tooltip) {
-      tooltip = document.createElement('div');
-      tooltip.id = 'tour-tooltip';
-      tooltip.className = 'tour-tooltip-card';
-      document.body.appendChild(tooltip);
-    }
-
-    ring.style.top = `${window.scrollY + rect.top - 8}px`;
-    ring.style.left = `${window.scrollX + rect.left - 8}px`;
-    ring.style.width = `${rect.width + 16}px`;
-    ring.style.height = `${rect.height + 16}px`;
-
-    const tooltipTop = window.scrollY + rect.bottom + 15;
-    let tooltipLeft = window.scrollX + rect.left;
-    if (tooltipLeft + 340 > window.innerWidth) {
-      tooltipLeft = window.innerWidth - 360;
-    }
-
-    tooltip.style.top = `${tooltipTop}px`;
-    tooltip.style.left = `${Math.max(15, tooltipLeft)}px`;
-
-    const isLast = this.currentStep === this.steps.length - 1;
-
-    tooltip.innerHTML = `
-      <h4 style="font-size:1rem; font-weight:700; margin-bottom:0.4rem;">${step.title}</h4>
-      <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem;">${step.text}</p>
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <button id="tour-skip-btn" class="btn btn-secondary btn-sm">Skip</button>
-        <button id="tour-next-btn" class="btn btn-primary btn-sm">${isLast ? 'Finish & Start Fresh ✨' : 'Next ➡️'}</button>
-      </div>
-    `;
-
-    document.getElementById('tour-skip-btn').onclick = () => this.finish(false);
-    document.getElementById('tour-next-btn').onclick = () => {
-      if (isLast) {
-        this.finish(true);
-      } else {
-        this.showStep(this.currentStep + 1);
-      }
-    };
-  },
-
-  finish(clearData = true) {
-    document.querySelectorAll('.tour-target-highlighted').forEach(el => el.classList.remove('tour-target-highlighted'));
-
-    const backdrop = document.getElementById('tour-backdrop');
-    const ring = document.getElementById('tour-ring');
-    const tooltip = document.getElementById('tour-tooltip');
-    if (backdrop) backdrop.remove();
-    if (ring) ring.remove();
-    if (tooltip) tooltip.remove();
-
-    if (clearData) {
-      state.clearAllPlaceholderData();
-      refreshAllViews(true, false);
-      alert('Tutorial complete! Demo placeholder data cleared. Your planner is fresh and ready!');
-    } else {
-      state.data.tutorialCompleted = true;
-      state.saveState();
-    }
-  }
-};
 
 export const ThemeManager = {
   init() {
@@ -534,6 +382,13 @@ function bindGlobalEvents() {
       return;
     }
 
+    const powerTourBtn = e.target.closest('#btn-settings-power-tour');
+    if (powerTourBtn) {
+      document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('active'));
+      SpotlightTour.start('power');
+      return;
+    }
+
     const reqPersistBtn = e.target.closest('#btn-request-persistence');
     if (reqPersistBtn) {
       e.preventDefault();
@@ -625,6 +480,7 @@ if (typeof window !== 'undefined') {
   window.HomeworkUI = HomeworkUI;
   window.ThemeManager = ThemeManager;
   window.SpotlightTour = SpotlightTour;
+  window.TutorialUI = TutorialUI;
   window.switchView = switchView;
   window.refreshAllViews = refreshAllViews;
   window.updateCurrentDateDisplay = updateCurrentDateDisplay;

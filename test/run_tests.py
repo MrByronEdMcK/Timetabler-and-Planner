@@ -156,7 +156,8 @@ def load_modular_app_code():
         'js/ui/lessonUI.js',
         'js/ui/masterScheduleUI.js',
         'js/ui/conflictModal.js',
-        'js/ui/homeworkUI.js'
+        'js/ui/homeworkUI.js',
+        'js/ui/tutorialUI.js'
     ]
     chunks = []
     for path in module_files:
@@ -1823,6 +1824,40 @@ def run():
     runner.assert_true('getBlockedPeriodIds(' in tm_code, 'termManager.js implements getBlockedPeriodIds supporting multi-period arrays and legacy single period')
     runner.assert_true('renderPeriodChecklist(' in cal_js and 'buildBlockoutsExportPayload(' in cal_js and 'applyBlockoutsImport(' in cal_js, 'calendarUI.js implements multi-period checklist and blockout JSON export/import handlers')
     runner.assert_true('needsClassAssignment' in cal_js and 'needsClassAssignment' in tm_code, 'Class-specific blockouts omit class indicators on export and prompt importer with needsClassAssignment')
+
+    # -------------------------------------------------------------------------
+    # TEST 47: Two-Stage Hands-On First Class Tutorial, Non-Blocking Coach & Power Features Tour
+    # -------------------------------------------------------------------------
+    print("\nTest 47: Two-Stage Hands-On First Class Tutorial, Non-Blocking Coach & Power Features Tour")
+    runner.assert_true(os.path.exists('js/ui/tutorialUI.js'), 'Modular js/ui/tutorialUI.js exists')
+    with open('js/ui/tutorialUI.js', 'r', encoding='utf-8') as f:
+        tut_code = f.read()
+    runner.assert_true("import { SpotlightTour, TutorialUI } from './ui/tutorialUI.js'" in entry_app_js, 'js/app.js imports SpotlightTour & TutorialUI from modular tutorialUI.js')
+    runner.assert_true('setupSteps:' in tut_code and 'powerSteps:' in tut_code, 'tutorialUI.js defines Stage 1 setupSteps and Stage 2 powerSteps')
+    runner.assert_true(
+        "id: 'setup-terms'" in tut_code and
+        "id: 'setup-periods'" in tut_code and
+        "id: 'setup-assign-class'" in tut_code and
+        "id: 'setup-week1-lessons'" in tut_code and
+        "id: 'setup-master-pacing'" in tut_code and
+        "id: 'setup-homework-whiteboard'" in tut_code,
+        'Stage 1 guides user across all 5 views including assigning their first class, planning Week 1 lessons, Master Pacing, and Whiteboard Mode'
+    )
+    runner.assert_true(
+        "id: 'power-docx'" in tut_code and
+        "id: 'power-linking-transfer'" in tut_code and
+        "id: 'power-tags-conflicts'" in tut_code and
+        "id: 'power-lock-threshold'" in tut_code and
+        "id: 'power-storage-themes'" in tut_code,
+        'Stage 2 showcases .docx Builder, Parallel Class Linking, 3-Pass Conflict Resolution, Lock Threshold, and Storage/Timer/Themes'
+    )
+    runner.assert_true('state.clearAllPlaceholderData()' not in tut_code, 'finish() never wipes user-created classes or lessons at the end of the tutorial')
+    runner.assert_true('SANDBOX_BACKUP_KEY' in tut_code and 'enterSandboxPracticeMode(' in tut_code and 'revertSandboxAndRestore(' in tut_code, 'tutorialUI.js implements crash-safe Temporary Practice Sandbox snapshot and revert engine for existing users')
+    runner.assert_true('btn-tour-mode-sandbox' in tut_code and 'btn-tour-mode-existing' in tut_code, 'Mode Chooser offers both Temporary Fresh Sandbox Practice and Step Through With Existing Classes')
+    runner.assert_true('openModeChooserModal(' in tut_code and 'openSetupCompletionHub(' in tut_code, 'tutorialUI.js provides non-destructive Mode Chooser for existing data and Completion Hub')
+    runner.assert_true('pointer-events: none !important;' in main_css and '.tour-coach-card' in main_css, 'css/main.css makes spotlight ring non-blocking and styles floating .tour-coach-card')
+    runner.assert_true('id="btn-settings-power-tour"' in idx_html and 'id="btn-help-launch-setup-tour"' in idx_html and 'id="btn-help-launch-power-tour"' in idx_html, 'index.html includes Hands-On Setup and Power Features Tour launch buttons in Settings and Help modals')
+    runner.assert_true("id: 'interactive-tutorial'" in help_code, 'js/help.js documents the two-stage interactive tutorial and UI accent themes')
 
     print('\n==================================================')
     print(f'Test Results: {runner.passes} PASSED, {runner.fails} FAILED')
